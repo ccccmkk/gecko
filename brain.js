@@ -104,9 +104,10 @@ export class Brain{
   // 부름을 받았거나 먹이가 있을 때: 한 번에 넘을 수 있으면 걷고, 멀리 돌아야 하면 뛴다
   // 높은 자리는 한 번에 날지 않는다. 바닥 → 은신처 → 선반으로 올라가서, 뒷벽은 걸어 오르고 발판은 선반 오른쪽 끝에서 뛴다
   *hurry(id,a,b){ const at=this.patch.id; if(at===id) return; const p=this.path(id);
-    // 갈 때마다 걸을지 뛸지 고른다. 가까우면 거의 걷고, 멀리 돌아야 하면 반반. 바위와 바닥 사이는 가끔 폴짝 뛴다
-    if(p.length===1&&!((at==='rock'&&id==='floor'||at==='floor'&&id==='rock')&&Math.random()<.35)) return yield* this.cross(p[0],5.2);
-    if(p.length>1&&Math.random()<(p.length===2?.6:.4)){ for(const L of p) yield* this.cross(L,5.2); return; }
+    // 갈 때마다 걸을지 뛸지 고른다. 그때그때 다르다
+    const hop={rock:['floor'],floor:['rock'],left:['floor','shelf'],back:['shelf']}[at]?.includes(id);
+    if(p.length===1&&!(hop&&Math.random()<.4)) return yield* this.cross(p[0],5.2);
+    if(p.length>1&&Math.random()<(p.length===2?.55:.45)){ for(const L of p) yield* this.cross(L,5.2); return; }
     const up=id==='back'||id==='swing'||id==='shelf'; if(up&&(at==='floor'||at==='glass')){ if(at==='glass') yield* this.hurry('floor',2,6); yield* this.jump('rock',4,-1.4); return yield* this.hurry(id,a,b); }
     if(id==='swing'&&at!=='shelf') yield* this.hurry('shelf',5.5,-6); else if(id==='back'&&at==='rock'){ yield* this.jump('shelf',-3,-6); return yield* this.hurry(id,a,b); }
     if(id==='swing'){ this.free=true; yield* this.walk(toWorld(PATCH.shelf,6.6,-6),{speed:4.6,stop:1.1,max:7}); yield* this.jump('swing',-3,4.45,V(-1,0,0)); this.free=false; return; }
@@ -166,7 +167,7 @@ export class Brain{
       :[['curl',.6*fl],['lounge',1.2],['perked',.8],['pawup',.6],['taste',.6*fl],['rest',.7],['gaze',1.2],['lickEye',1],['shuffle',2],['wander',2.2],['peek',this.patch.id==='shelf'?4:this.patch.flat&&this.patch.id!=='floor'?1:0],['stretch',.4],['roam',1.7]];
     if(this.bugs.length&&this.fx.hungry()) return this.hunt(); let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); }
   // 부르면 온다
-  come(id,a,b){ const q=PATCH[id].b,me=this; return this.run('come',(function*(){ if(id==='shelf'&&b>-4.6){ if(me.patch.id!=='shelf') yield* me.go(id,clamp(a,q[0],q[1]),-6); return yield* me.peek(clamp(a,q[0],q[1])); } yield* me.go(id,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); yield* me.wait(.4); yield* me.gaze(); })()); }
+  come(id,a,b){ if(id==='lip'){ id='shelf'; b=-4; } else if(id==='face'){ id='floor'; a=-6; b=5; } /* 선반 앞면과 바위 옆은 머무는 자리가 아니다 */ const q=PATCH[id].b,me=this; return this.run('come',(function*(){ if(id==='shelf'&&b>-4.6){ if(me.patch.id!=='shelf') yield* me.go(id,clamp(a,q[0],q[1]),-6); return yield* me.peek(clamp(a,q[0],q[1])); } yield* me.go(id,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); yield* me.wait(.4); yield* me.gaze(); })()); }
   // 들어올 때마다 다른 곳에서 다른 자세로 시작한다. 잠깐 미리 살게 해서 이미 돌아다니던 모습으로 보인다
   wake(){ const id=pick(['rock','rock','shelf','shelf','floor','back','left','glass','glass']),q=PATCH[id].b,up=Math.PI/2,ang=PATCH[id].flat?(id==='floor'?(Math.random()<.5?0:Math.PI):rnd(-Math.PI,Math.PI)):up+rnd(-.6,.6); let a=rnd(q[0],q[1]); if(id==='floor') a=ang?rnd(q[0]+3,5):rnd(4,q[1]-2); this.sit(id,a,rnd(q[2],q[3]),ang); this.next=.1; if(id==='shelf') this.run('peek',this.peek()); const n=rnd(250,900)|0; for(let i=0;i<n;i++) this.update(1/30); if(!this.busy&&(this.kind==='rest'||!this.job)){ this.job=null; this.next=rnd(.3,1.2); this.run('wander',this.wander()); } }
   // 입가에 묻은 밥을 혀로 닦아 먹는다

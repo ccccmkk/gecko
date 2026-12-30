@@ -165,8 +165,10 @@ cv.addEventListener('pointerup',e=>{ const d=dn; dn=null; if(!d||!G||Math.hypot(
   const pp=!park.on&&poopG.children.find(g=>ray.ray.distanceToPoint(g.position)<1.1); if(pp){ S.poop.splice(pp.userData.i,1); S.clean=(S.clean||0)+1; drawPoop(); up('bond',2); toast('깨끗해졌어'); sound('tap'); if(S.clean>=5) goal('clean5'); return; }
   const w=V(); if(G.p.some((k,i)=>ray.ray.distanceToPoint(G.bones[i].getWorldPosition(w))<(i>7?1.35:.7))){ if(B.kind!=='eat'&&B.kind!=='hunt'&&B.kind!=='pet') B.pet(); return; }
   if(park.on) return tapPark();
-  let best=null; for(const k in PATCH){ if(k==='glass'||k==='face'||k==='park') continue; const p=PATCH[k],h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(p.n,p.o),V()); if(!h) continue; const [a,b]=toPatch(p,h),f=p.foot||(k==='swing'?[-10.4,2.4,-4.4,8.4]:k==='floor'?[-W,W,-D,D]:[-W,W,-H,0]); if(a<f[0]||a>f[1]||b<f[2]||b>f[3]) continue; const t=h.distanceTo(cam.position); if(!best||t<best.t) best={t,k,a,b,h}; }
-  if(best&&B.kind!=='eat'&&B.kind!=='hunt'){ ring(best.h,PATCH[best.k].n); B.come(best.k,best.a,best.b); } });
+  let best=null; for(const k in PATCH){ if(k==='glass'||k==='face'||k==='park') continue; const p=PATCH[k],h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(p.n,p.o),V()); if(!h) continue; const [a,b]=toPatch(p,h),f=p.foot||(k==='lip'?[-19,9,-19,-17.1]:k==='swing'?[-10.4,2.4,-4.4,8.4]:k==='floor'?[-W,W,-D,D]:[-W,W,-H,0]); if(a<f[0]||a>f[1]||b<f[2]||b>f[3]) continue; const t=h.distanceTo(cam.position); if(!best||t<best.t) best={t,k,a,b,h}; }
+  // 바위나 선반 몸통을 눌렀으면 뒤에 있는 벽이 아니라 그 위로 간다
+  const mh=ray.intersectObjects(WD.hit,true)[0]; if(mh&&(!best||mh.distance<best.t-.4)){ const k=mh.point.y>12?'shelf':'rock',[a,b]=toPatch(PATCH[k],mh.point); best={k,a,b:k==='shelf'?-6:b,h:mh.point.clone().setY(PATCH[k].o.y)}; }
+  if(best&&B.kind!=='eat'&&B.kind!=='hunt'){ ring(best.h,PATCH[best.k].n); best.k==='lip'?B.come('shelf',best.a,-4):B.come(best.k,best.a,best.b); } });
 const rg=new T.Mesh(new T.RingGeometry(.8,1,40),new T.MeshBasicMaterial({color:0xffd93c,transparent:true,depthWrite:false})); rg.visible=false; scene.add(rg); rg.renderOrder=9; let rgT=0; const ring=(p,n)=>{ rg.position.copy(p).addScaledVector(n,.12); rg.quaternion.setFromUnitVectors(V(0,0,1),n); rgT=1; };
 // ---------- 옷장 ----------
 const has=id=>S.own.includes(id)||[...WR.HATS,...WR.NECKS].some(q=>q[0]===id&&!q[2]); const dress=w=>{ if(G) WR.dress(G,w||S.wear); if(!w&&park.on) NET.update({...S.wear}); };
