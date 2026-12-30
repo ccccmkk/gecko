@@ -3,7 +3,7 @@ import * as T from 'three';
 import {clamp,smooth} from './gecko.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 export const W=19,H=42,D=11; // 반폭, 높이, 반깊이
-export const ROCK={x:3,y:5.9,z:-2.6}, SHELF={x0:-19,x1:9,y:19,z0:-11,z1:-2.2}, DISH={x:-1.9,y:5.9,z:-4.9,r:1.9}, FEED={x:-15.4,z:7.4};
+export const ROCK={x:3,y:5.9,z:-2.6}, SHELF={x0:-19,x1:9,y:19,z0:-11,z1:-2.2}, SWING={x:-4,y:26.8,z:2,r:6.4}, DISH={x:-1.9,y:5.9,z:-4.9,r:1.9}, FEED={x:-15.4,z:7.4};
 // 바위 윗면은 울퉁불퉁하다. 위에서 내려다본 높이를 격자에 구워 두고 발, 배, 턱이 그 위에 얹히게 한다
 const GN=128,GX=9,HM=new Float32Array(GN*GN).fill(-9);
 function bakeRock(p,ix){ const c=v=>(v+GX)/(2*GX)*(GN-1); for(let t=0;t<ix.length;t+=3){ const a=ix[t]*3,b=ix[t+1]*3,d=ix[t+2]*3,ax=c(p[a]),az=c(p[a+2]),bx=c(p[b]),bz=c(p[b+2]),dx=c(p[d]),dz=c(p[d+2]),D=(bx-ax)*(dz-az)-(dx-ax)*(bz-az); if(Math.abs(D)<1e-6) continue;
@@ -70,7 +70,7 @@ export function buildWorld(scene,data){
   // 코코넛 발판과 마 로프
   const rope=(pts,r,mat,tw=7)=>{ const cu=new T.CatmullRomCurve3(pts),L=cu.getLength(),n=Math.ceil(L*4),fr=cu.computeFrenetFrames(n); for(let k=0;k<3;k++){ const q=[]; for(let i=0;i<=n;i++){ const a=i/n*L/r/tw*Math.PI*2+k*2.094,p=cu.getPointAt(i/n); p.addScaledVector(fr.normals[i],Math.cos(a)*r*.62).addScaledVector(fr.binormals[i],Math.sin(a)*r*.62); q.push(p); } S(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(q),n,r*.62,7),mat)); } return cu; };
   const mark=scene.children.length; const jute=tri(std(0xffffff,.95),wood,.9,'#6f5238','#c9a57d',.15); rope([V(-4,H+2,2),V(-4,31,2),V(-4,26.6,2)],.42,jute);
-  { const c=S(new T.Mesh(new T.CylinderGeometry(5,4.7,.75,40),tri(std(0xffffff,.85),wood,.13,'#3a2415','#a97c55',.5))); c.position.set(-4,26.4,2); c.rotation.set(.16,.3,-.05); const e=S(new T.Mesh(new T.TorusGeometry(4.86,.2,8,48),std(0x1d1410,.9))); e.position.copy(c.position); e.rotation.set(Math.PI/2+.16,0,.05); }
+  { const c=S(new T.Mesh(new T.CylinderGeometry(6.4,6.1,.75,44),tri(std(0xffffff,.85),wood,.13,'#3a2415','#a97c55',.5))); c.position.set(SWING.x,SWING.y-.375,SWING.z); const e=S(new T.Mesh(new T.TorusGeometry(6.26,.2,8,52),std(0x1d1410,.9))); e.position.copy(c.position); e.rotation.set(Math.PI/2,0,0); }
   const veil=scene.children.slice(mark); // 코코넛 발판과 줄: 개코를 가리면 흐려진다
   // 초록 덩굴: 꼬인 PVC 줄기 + 돌려난 잎. 잎은 전부 인스턴싱 한 번
   const vineM=new T.MeshPhysicalMaterial({color:0x55603f,roughness:.35,clearcoat:.35}); const vine=rope([V(12,H+2,-6),V(14,35,-5),V(10,29,-2),V(14.5,23,1),V(11,17,-1),V(14.6,11.5,2.5),V(11.6,7.4,3.6),V(14.5,2.2,4)],.62,vineM,8);
@@ -78,12 +78,14 @@ export function buildWorld(scene,data){
   const L=vine.getLength(); for(let s=1;s<L-.5;s+=1.55){ const p=vine.getPointAt(s/L),d=vine.getTangentAt(s/L).negate(); d.addScaledVector(V(R(-1,1),R(-.3,1),R(-.2,1.2)),.8).normalize(); whorl(p,d,7,4.1,.62,0,.05); }
   const stems=[]; for(const [x,z,y0,y1] of [[-16,-9.6,H,39],[-13,-9.9,H,38.6],[-9.4,-10,H,39.4],[1.5,-10,H,39.5],[5,-9.8,H,39.6],[12.8,-10,H,27],[-17.8,-8.6,H,39.2],[-15.4,-1.9,17,7.5],[-10.6,-1.8,17,5.8],[-6.5,-2.2,17,9.6],[17.6,-7,H,27]]){ const c=new T.CatmullRomCurve3([V(x,y0,z),V(x+R(-.7,.7),(y0+y1)/2,z+R(0,.5)),V(x+R(-.6,.6),y1,z+R(0,.6))]); S(new T.Mesh(new T.TubeGeometry(c,16,.13,5),std(0x1d4a2a,.5))); for(let s=0;s<=1;s+=1.35/(y0-y1)) whorl(c.getPointAt(Math.min(1,s)),V(0,1,0),6,2.5,.36,1,.55); }
   const lg=new T.PlaneGeometry(1,1,4,8); { const p=lg.attributes.position; for(let i=0;i<p.count;i++){ const u=p.getX(i)*2,v=p.getY(i)+.5,w=Math.pow(Math.sin(Math.PI*Math.pow(v,1.25)*.97+.05),.8)*(v>.985?.2:1); p.setXYZ(i,u*.5*w,v,.10*u*u*w-.26*v*v+.05*v); } lg.computeVertexNormals(); }
+  const eyeOn=new T.Vector4(0,0,0,0),CUT=`{ vec2 q=vViewPosition.xy/vViewPosition.z-uE.xy; float keep=max(smoothstep(.10,.17,length(q*vec2(1.,1.15))),step(uE.z-2.2,vViewPosition.z)); keep=min(keep,smoothstep(6.,11.,vViewPosition.z)); if(fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>keep+.02) discard; }`;
+  vineM.onBeforeCompile=s=>{ s.uniforms.uE={value:eyeOn}; s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform vec4 uE;').replace('#include <color_fragment>','#include <color_fragment>\n'+CUT); };
   const push=Array.from({length:12},()=>new T.Vector4(0,-99,0,1)); const lm=new T.MeshPhysicalMaterial({roughness:.34,clearcoat:.25,clearcoatRoughness:.3,side:T.DoubleSide}); const sway={value:0};
-  lm.onBeforeCompile=s=>{ s.uniforms.uS=sway; s.uniforms.uG={value:push}; s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uS; uniform vec4 uG[12]; varying vec2 vL;').replace('#include <begin_vertex>','#include <begin_vertex>\n vL=vec2(position.x,position.y); transformed.z+=sin(uS*1.3+instanceMatrix[3].x+instanceMatrix[3].y*2.)*.018*position.y*position.y;').replace('#include <project_vertex>',`vec4 wp=modelMatrix*instanceMatrix*vec4(transformed,1.);
+  lm.onBeforeCompile=s=>{ s.uniforms.uS=sway; s.uniforms.uE={value:eyeOn}; s.uniforms.uG={value:push}; s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uS; uniform vec4 uG[12]; varying vec2 vL;').replace('#include <begin_vertex>','#include <begin_vertex>\n vL=vec2(position.x,position.y); transformed.z+=sin(uS*1.3+instanceMatrix[3].x+instanceMatrix[3].y*2.)*.018*position.y*position.y;').replace('#include <project_vertex>',`vec4 wp=modelMatrix*instanceMatrix*vec4(transformed,1.);
       for(int i=0;i<12;i++){ vec3 e=wp.xyz-uG[i].xyz; float d=length(e); if(d<uG[i].w) wp.xyz+=e/max(d,.01)*(uG[i].w-d); } // 개코가 닿으면 잎이 비켜난다
       vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`);
-    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vL;').replace('#include <color_fragment>',`#include <color_fragment>
-      if(vViewPosition.z<11.&&fract(52.98*fract(dot(floor(gl_FragCoord.xy),vec2(.0671,.00584))))>smoothstep(6.,11.,vViewPosition.z)) discard; // 카메라 코앞의 잎은 비워서 시야를 트기
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vL; uniform vec4 uE;').replace('#include <color_fragment>',`#include <color_fragment>
+      ${CUT} // 카메라 코앞이나 개코를 가리는 잎은 비운다
       diffuseColor.rgb*=mix(.62,1.12,smoothstep(0.,.75,vL.y))*(1.-.22*smoothstep(.035,.0,abs(vL.x)));`)
     .replace('#include <opaque_fragment>','outgoingLight+=diffuseColor.rgb*vec3(.8,1.,.35)*.10; \n#include <opaque_fragment>'); };
   const li=new T.InstancedMesh(lg,lm,leaves.length),M=new T.Matrix4(),q=new T.Quaternion(),c=new T.Color(); leaves.forEach((l,i)=>{ const y=l.d,x=V(0,1,0).cross(y).normalize(),z=V().crossVectors(x,y); M.makeBasis(x,y,z); q.setFromRotationMatrix(M).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),l.r)); M.compose(l.p,q,V(l.w*2,l.l,l.l)); li.setMatrixAt(i,M); c.setHSL(l.c?R(.36,.40):R(.27,.31),l.c?.52:.56,l.c?R(.16,.23):R(.32,.42)); li.setColorAt(i,c); }); S(li);
@@ -101,7 +103,7 @@ export function buildWorld(scene,data){
   // 앞유리
   const glass=new T.Mesh(new T.PlaneGeometry(W*2,H),new T.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:.035,roughness:.03,clearcoat:1,envMapIntensity:.7,depthWrite:false})); glass.position.set(0,H/2+1,D+.3); glass.renderOrder=5; scene.add(glass);
   const drop0=spots.filter(s=>s.w&&s.p.z<0).map(s=>s.p);
-  return {veil,dish,food,spoon,paste,glass,push,wet,sway,rock,shelf,drop0,hit:[rock,shelf]};
+  return {eyeOn,veil,dish,food,spoon,paste,glass,push,wet,sway,rock,shelf,drop0,hit:[rock,shelf]};
 }
 // 걸을 수 있는 면. o 원점, x축 u, 법선 n, 그리고 머무를 범위
 export const PATCH={
@@ -113,6 +115,7 @@ export const PATCH={
   glass:{o:V(0,0,D+.2),u:V(-1,0,0),n:V(0,0,-1),b:[-9,9,-31,-12],ko:'앞유리'},
 };
 for(const k in PATCH){ const p=PATCH[k]; p.id=k; p.v=V().crossVectors(p.u,p.n); p.flat=p.n.y>.5; } // v = u×n, 벽에서는 아래쪽이 +v
+PATCH.swing={o:V(0,SWING.y,0),u:V(1,0,0),n:V(0,1,0),b:[-5,-3,4.35,4.55],ko:'코코넛 발판'}; { const p=PATCH.swing; p.id='swing'; p.v=V().crossVectors(p.u,p.n); p.flat=true; }
 PATCH.face={o:V(FACE,0,0),u:V(0,0,1),n:V(-1,0,0),b:[-4,1,-9,0],ko:'바위 옆'}; { const p=PATCH.face; p.id='face'; p.v=V().crossVectors(p.u,p.n); p.flat=false; }
 // 걸어서 넘어가는 길. s 출발 자리, d 나아가는 방향, f 모서리들, out 넘어간 뒤 향할 자리
 export const LINK=[
@@ -131,5 +134,5 @@ export const toWorld=(p,a,b,o=V())=>o.copy(p.o).addScaledVector(p.u,a).addScaled
 export const toPatch=(p,w)=>{ const d=V().subVectors(w,p.o); return [d.dot(p.u),d.dot(p.v),d.dot(p.n)]; };
 // 납작한 면에서 어떤 점 아래의 받침 높이(면 높이 기준). 꼬리와 발이 모서리에서 늘어지게 한다
 export function support(p,x,z,y=0){
-  if(p.id==='face') return sideH(y,z); if(!p.flat) return 0; if(p.id==='rock'){ const h=rockH(x,z); if(h>-3) return h; } const on=(f,m=0)=>x>f[0]-m&&x<f[1]+m&&z>f[2]-m&&z<f[3]+m;
+  if(p.id==='face') return sideH(y,z); if(p.id==='swing') return Math.hypot(x-SWING.x,z-SWING.z)<SWING.r-.1?0:-20; if(!p.flat) return 0; if(p.id==='rock'){ const h=rockH(x,z); if(h>-3) return h; } const on=(f,m=0)=>x>f[0]-m&&x<f[1]+m&&z>f[2]-m&&z<f[3]+m;
   if(p.foot&&on(p.foot)) return 0; if(p.id==='shelf') return on(PATCH.rock.foot)?ROCK.y-SHELF.y:-SHELF.y; if(p.id==='rock') return -ROCK.y; return 0; }

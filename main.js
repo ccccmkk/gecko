@@ -64,7 +64,7 @@ const scene=new T.Scene(),cam=new T.PerspectiveCamera(33,1,.5,260); scene.backgr
 const sun=new T.DirectionalLight(0xfff3e2,3); sun.position.set(-13,58,34); sun.target.position.set(0,12,-2); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-24,right:24,top:26,bottom:-26,near:10,far:100}); sun.shadow.bias=-.0006; sun.shadow.normalBias=.05; sun.shadow.radius=3; sun.shadow.intensity=.78; scene.add(sun,sun.target);
 const moon=new T.PointLight(0x7f9dff,0,90,1.2); moon.position.set(16,34,20); scene.add(moon);
 const oc=new OrbitControls(cam,cv); Object.assign(oc,{enablePan:false,enableDamping:true,dampingFactor:.08,minDistance:9,maxDistance:78,minPolarAngle:.35,maxPolarAngle:1.68,minAzimuthAngle:-1.0,maxAzimuthAngle:1.0,rotateSpeed:.6});
-let veilO=1,G,B,WD,night=0,nightT=0,wet=0,view=0,busyCam=0; const aim=V(),tmpV=V();
+let feedCam=0,veilO=1,G,B,WD,night=0,nightT=0,wet=0,view=0,busyCam=0; const aim=V(),tmpV=V();
 // ---------- 3D 도트 모드: 낮은 해상도로 그리고, 외곽선과 색 단계를 넣어 확대 ----------
 const rt=new T.WebGLRenderTarget(8,8,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,type:T.HalfFloatType}); rt.depthTexture=new T.DepthTexture(8,8);
 const pq=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({depthTest:false,uniforms:{a:{value:rt.texture},d:{value:rt.depthTexture},r:{value:new T.Vector2()},n:{value:.5},f:{value:260}},vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -103,18 +103,19 @@ function moveMist(dt){ let on=false; mv.forEach((m,i)=>{ if(m.l>0){ on=true; m.l
 // ---------- 돌보기 ----------
 const hungry=()=>S.food<92; const up=(k,v)=>{ S[k]=clamp(S[k]+v,0,100); if(k==='bond'&&S.bond>=100) goal('bond'); hud(); save(); };
 const fx={sound,hungry,shy:()=>clamp(.42-S.bond/110,0,.4),
-  fed(k){ up('food',k==='cgd'?34:16); up('bond',k==='cgd'?2:3); S.g=Math.min(55,S.g+(k==='cgd'?.12:.08)); S.ate++; if(!S.due) S.due=Date.now()+(3+Math.random()*5)*HR; if(k==='cgd'){ goal('cgd'); } else { S.bugs++; goal('cricket1'); if(S.bugs>=10) goal('cricket10'); } toast(k==='cgd'?`${S.name}, 숟가락까지 싹싹 핥았어`:`사냥 성공! 지금까지 ${S.bugs}마리`); save(); },
+  fed(k){ if(k!=='cgd') up('food',16); up('bond',k==='cgd'?2:3); S.g=Math.min(55,S.g+(k==='cgd'?.12:.08)); S.ate++; if(!S.due) S.due=Date.now()+(3+Math.random()*5)*HR; if(k==='cgd'){ goal('cgd'); } else { S.bugs++; goal('cricket1'); if(S.bugs>=10) goal('cricket10'); } toast(k==='cgd'?`${S.name}, 숟가락까지 싹싹 핥았어`:`사냥 성공! 지금까지 ${S.bugs}마리`); save(); },
+  fullUp(){ toast(`${S.name}는 배불러서 맛만 봤어`); },
   drank(){ up('water',38); up('bond',1); goal('mist'); }, petted(ok){ if(ok){ if(Date.now()-(fx.last||0)>8000) up('bond',1.5); fx.last=Date.now(); goal('pet'); navigator.vibrate?.(12); } else { sound('squeak'); toast('놀라서 도망갔어. 먹이를 주면 친해져'); } },
   landed(){}, did(k){ if(k==='eyelick'&&aim.distanceTo(cam.position)<60) goal('eyelick'); } };
 const act=f=>()=>{ wake(); sound('tap'); if(!G) return; if(B.busy) return setTimeout(f,700); f(); };
 // 숟가락 주기: 개코 앞에 내밀고, 손가락으로 끌어 옮길 수 있다
 const SP={p:V(),to:V(),k:0,on:false,show(){ const P=B.patch,b=P.b,[a,c]=toPatch(P,G.mouthPos()),f=G.mouthPos().sub(G.chest()); f.addScaledVector(P.n,-f.dot(P.n)).normalize(); const d=G.mouthPos().addScaledVector(f,3.6); this.fit(d); this.p.copy(this.to).add(V(0,5,9)); this.on=true; WD.glass.visible=false; level(1); toast('숟가락을 끌어서 움직여 봐'); },
-  fit(w){ const P=B.patch,b=P.b; let [a,c]=toPatch(P,w); a=clamp(a,Math.max(b[0]-4.5,-W+2),Math.min(b[1]+4.5,W-5)); c=clamp(c,b[2]-(P.id==='rock'?0:3),b[3]+4); if(P.id==='floor') c=Math.max(c,3.6); toWorld(P,a,c,this.to); this.to.addScaledVector(P.n,Math.max(0,Math.min(1.2,supportAt(P,a,c)))+.95); },
+  fit(w){ const P=B.patch,b=P.b; let [a,c]=toPatch(P,w); a=clamp(a,Math.max(b[0]-4.5,-W+2),P.id==='rock'?9.2:Math.min(b[1]+4.5,W-5)); if(P.id==='rock') c=clamp(c,-5,2.5); c=clamp(c,b[2]-(P.id==='rock'?0:3),b[3]+4); if(P.id==='floor') c=Math.max(c,3.6); toWorld(P,a,c,this.to); this.to.addScaledVector(P.n,Math.max(0,Math.min(1.2,supportAt(P,a,c)))+.95); },
   hide(){ this.on=false; drag=false; } };
 const supportAt=(P,a,c)=>{ let m=0; for(const [x,z] of [[0,0],[.5,0],[-.5,0],[0,.5],[0,1.2]]) m=Math.max(m,support(P,a+x,c+z)); return m; };
 const level=l=>{ WD.paste.visible=l>.01; WD.paste.scale.set(.32*(.5+.5*l),.05+.12*l,.47*(.4+.6*l)); WD.paste.position.y=-.10+.09*l; };
-let drag=false; function moveSpoon(dt){ SP.k=damp(SP.k,SP.on?1:0,SP.on?9:5,dt); WD.spoon.visible=SP.k>.02; if(!WD.spoon.visible){ if(!SP.on) WD.glass.visible=true; return; } if(SP.on) SP.p.lerp(SP.to,1-Math.exp(-(drag?16:6)*dt)); else SP.p.add(V(0,9*dt,22*dt)); WD.spoon.position.copy(SP.p); { const f=G.headPos(tmpV).sub(SP.p).setY(0).normalize(),x=-f.x*1.15,z=Math.max(.35,.75-f.z*.6),y=Math.atan2(x,z); SP.yaw=SP.yaw===undefined||SP.k<.1?y:damp(SP.yaw,y,2,dt); WD.spoon.rotation.set(0,SP.yaw,0); } }
-$('b-food').onclick=act(()=>{ if(!hungry()) return toast(`${S.name}는 지금 배불러`); if(B.kind==='eat') return; B.eat(SP,level,()=>toast('먹다 말았어')); });
+let drag=false; function moveSpoon(dt){ SP.k=damp(SP.k,SP.on?1:0,SP.on?9:5,dt); WD.spoon.visible=SP.k>.02; if(!WD.spoon.visible){ if(!SP.on) WD.glass.visible=true; return; } if(SP.on) SP.p.lerp(SP.to,1-Math.exp(-(drag?16:6)*dt)); else SP.p.add(V(0,9*dt,22*dt)); WD.spoon.position.copy(SP.p); { const f=G.headPos(tmpV).sub(SP.p).setY(0).normalize(),wl=!B.patch.flat,x=wl?(B.patch.id==='left'?.05:-1.1):-f.x*1.15,z=wl?(B.patch.id==='left'?1:.5):Math.max(.35,.75-f.z*.6),y=Math.atan2(x,z); SP.yaw=SP.yaw===undefined||SP.k<.1?y:damp(SP.yaw,y,2,dt); WD.spoon.rotation.set(0,SP.yaw,0); } }
+$('b-food').onclick=act(()=>{ if(B.kind==='eat') return; const full=!hungry(); feedCam=full?1.6:2.4; view=0; B.eat(SP,l=>{ level(l); if(!full&&l<1){ S.food=clamp(S.food+2.5,0,100); hudT=0; } },()=>{ toast('먹다 말았어'); save(); },full); });
 $('b-bug').onclick=act(dropBug);
 $('b-mist').onclick=act(()=>{ sound('mist'); spray(); S.wetT=Date.now(); toast('칙칙! 습도가 올랐어'); save(); if(S.water<94&&B.kind!=='eat'&&B.kind!=='hunt') setTimeout(()=>B.kind!=='drink'&&B.drink(),1500); });
 $('b-pet').onclick=act(()=>{ if(B.kind!=='eat'&&B.kind!=='hunt') B.pet(); });
@@ -136,18 +137,19 @@ $('b-uni').onclick=()=>{ $('goals').innerHTML=GOAL.map(([k,n,c])=>`<li class="${
 const ray=new T.Raycaster(); let dn=null; const pick=e=>ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
 cv.addEventListener('pointerdown',e=>{ if(!SP.on) return; pick(e); if(ray.ray.distanceToPoint(SP.p)<2.6||ray.ray.distanceToPoint(V(0,.6,3).add(SP.p))<1.4){ drag=true; oc.enabled=false; e.stopImmediatePropagation(); } },true);
 addEventListener('pointermove',e=>{ if(!drag) return; pick(e); const h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(B.patch.n,SP.to),V()); if(h) SP.fit(h); }); for(const k of ['pointerup','pointercancel']) addEventListener(k,()=>{ if(drag){ drag=false; } oc.enabled=true; dn=drag?null:dn; });
-cv.addEventListener('pointerdown',e=>{ wake(); dn=dn?null:{x:e.clientX,y:e.clientY,t:performance.now()}; busyCam=0; }); cv.addEventListener('pointercancel',()=>dn=null);
+cv.addEventListener('pointerdown',e=>{ wake(); feedCam=0; dn=dn?null:{x:e.clientX,y:e.clientY,t:performance.now()}; busyCam=0; }); cv.addEventListener('pointercancel',()=>dn=null);
 cv.addEventListener('pointerup',e=>{ const d=dn; dn=null; if(!d||!G||Math.hypot(e.clientX-d.x,e.clientY-d.y)>9||performance.now()-d.t>450) return; ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
   const pp=poopG.children.find(g=>ray.ray.distanceToPoint(g.position)<1.1); if(pp){ S.poop.splice(pp.userData.i,1); S.clean=(S.clean||0)+1; drawPoop(); up('bond',2); toast('깨끗해졌어'); sound('tap'); if(S.clean>=5) goal('clean5'); return; }
   const w=V(); if(G.p.some((k,i)=>ray.ray.distanceToPoint(G.bones[i].getWorldPosition(w))<(i>7?1.35:.7))){ if(B.kind!=='eat'&&B.kind!=='hunt'&&B.kind!=='pet') B.pet(); return; }
-  let best=null; for(const k in PATCH){ if(k==='glass'||k==='face') continue; const p=PATCH[k],h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(p.n,p.o),V()); if(!h) continue; const [a,b]=toPatch(p,h),f=p.foot||(k==='floor'?[-W,W,-D,D]:[-W,W,-H,0]); if(a<f[0]||a>f[1]||b<f[2]||b>f[3]) continue; const t=h.distanceTo(cam.position); if(!best||t<best.t) best={t,k,a,b,h}; }
+  let best=null; for(const k in PATCH){ if(k==='glass'||k==='face') continue; const p=PATCH[k],h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(p.n,p.o),V()); if(!h) continue; const [a,b]=toPatch(p,h),f=p.foot||(k==='swing'?[-10.4,2.4,-4.4,8.4]:k==='floor'?[-W,W,-D,D]:[-W,W,-H,0]); if(a<f[0]||a>f[1]||b<f[2]||b>f[3]) continue; const t=h.distanceTo(cam.position); if(!best||t<best.t) best={t,k,a,b,h}; }
   if(best&&B.kind!=='eat'&&B.kind!=='hunt'){ ring(best.h,PATCH[best.k].n); B.come(best.k,best.a,best.b); } });
 const rg=new T.Mesh(new T.RingGeometry(.8,1,40),new T.MeshBasicMaterial({color:0xffd93c,transparent:true,depthWrite:false})); rg.visible=false; scene.add(rg); let rgT=0; const ring=(p,n)=>{ rg.position.copy(p).addScaledVector(n,.12); rg.quaternion.setFromUnitVectors(V(0,0,1),n); rgT=1; };
 // ---------- 루프 ----------
 const VIEW=[[.20,.34,40],[.30,.22,15],[.02,.12,74]]; let last=0,acc=0,slow=0,cnt=0,hudT=0;
-function follow(dt){ const w=innerWidth<innerHeight?1:.72,c=V(); if(view===2) c.set(0,18,0); else if(view===1) G.headPos(c).lerp(G.mouthPos(),.4); else G.chest(c).lerp(G.headPos(),.35); if(view===0) c.y+=S.dot?0:-.5;
+function follow(dt){ const w=innerWidth<innerHeight?1:.72,c=V(); if(view===2) c.set(0,18,0); else if(view===1) G.headPos(c).lerp(G.mouthPos(),.4); else G.chest(c).lerp(G.headPos(),.35); if(SP.on) c.copy(G.headPos()).lerp(SP.p,.42); if(view===0) c.y+=S.dot?0:-.5;
   const k=1-Math.exp(-(busyCam>0?5:2.4)*dt),mv=c.sub(oc.target).multiplyScalar(k); oc.target.add(mv); cam.position.add(mv); aim.copy(oc.target);
-  if(busyCam>0){ busyCam-=dt; const [az,el,d]=VIEW[view],p=V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(d*w); if(view===1){ const h=G.headPos().sub(G.chest()); p.applyAxisAngle(V(0,1,0),clamp(Math.atan2(h.x,h.z)*.5,-.7,.7)); } cam.position.lerp(p.add(oc.target),1-Math.exp(-4*dt)); }
+  if(feedCam>0&&B.kind==='eat'){ feedCam-=dt; const f=G.mouthPos().sub(G.chest()),n=B.patch.n,s=V().crossVectors(f,n).setY(0); if(!B.patch.flat) s.copy(n).setZ(B.patch.id==='glass'?1:.9); if(s.lengthSq()<.1) s.set(.3,0,1); s.normalize(); if(s.z<0) s.negate(); const a=clamp(Math.atan2(s.x,s.z),-.85,.85),p=V(Math.sin(a)*.93,.36,Math.cos(a)*.93).multiplyScalar(25*w); cam.position.lerp(p.add(oc.target),1-Math.exp(-3.2*dt)); }
+  else if(busyCam>0){ busyCam-=dt; const [az0,el,d]=VIEW[view],az=view===2?az0:B.patch.id==='left'?.8:az0,p=V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(d*w); if(view===1){ const h=G.headPos().sub(G.chest()); p.applyAxisAngle(V(0,1,0),clamp(Math.atan2(h.x,h.z)*.5,-.7,.7)); } cam.position.lerp(p.add(oc.target),1-Math.exp(-4*dt)); }
   oc.update(); }
 function frame(t){ const raw=Math.min(.1,(t-last)/1000||.016); last=t; step(raw); draw();
   // 동적 해상도: 버거우면 픽셀 비율을 낮춘다
@@ -157,13 +159,14 @@ function step(raw){ const dt=Math.min(raw,.034); live(raw*1000);
   sun.intensity=lerp(2.2,.10,night); sun.color.setRGB(lerp(1,.62,night),lerp(.93,.74,night),lerp(.84,1,night)); scene.environmentIntensity=lerp(.85,.15,night); moon.intensity=95*night; R.toneMappingExposure=lerp(.98,1.25,night);
   const wt=clamp(1-(Date.now()-S.wetT)/(12*6e4),0,1); if(Math.abs(wt-wet)>.01||(wt===0&&wet)){ wet=wt; WD.wet(wt); } G.uni.wet.value=wt*.45; WD.sway.value+=dt;
   moveSpoon(dt); B.update(dt); if(B.patch.id==='glass') goal('belly'); [14,13,12,11,10,9,8,6,18,21,24,27].forEach((b,i)=>{ const w=G.bones[b].getWorldPosition(tmpV); WD.push[i].set(w.x,w.y,w.z,[1.5,1.3,1.5,1.6,1.6,1.5,1.3,.7,.9,.9,1,1][i]); }); if(B.kind!=='eat') WD.push[0].w=1.5; moveBugs(dt); moveMist(dt); if(rgT>0){ rgT-=dt*1.6; rg.visible=rgT>0; rg.scale.setScalar(1+(1-rgT)*1.6); rg.material.opacity=rgT; }
-  follow(dt); { const d=tmpV.subVectors(aim,cam.position),L=d.length(); d.normalize(); const c=V(-4,26.4,2).sub(cam.position),t=c.dot(d),r=V(-4,Math.max(26.4,cam.position.y+d.y*t),2).sub(cam.position).addScaledVector(d,-t).length(),hide=t>0&&t<L+2&&r<6; veilO=damp(veilO,hide?.16:1,7,dt); for(const m of WD.veil){ m.material.transparent=veilO<.98; m.material.opacity=veilO; m.material.depthWrite=veilO>.6; } }
+  follow(dt); { const h=G.headPos().lerp(SP.on?SP.p:G.chest(),.3).applyMatrix4(cam.matrixWorldInverse); WD.eyeOn.set(h.x/h.z,h.y/h.z,-h.z,1); }
+  { const d=tmpV.subVectors(aim,cam.position),L=d.length(); d.normalize(); const c=V(-4,26.4,2).sub(cam.position),t=c.dot(d),r=V(-4,Math.max(26.4,cam.position.y+d.y*t),2).sub(cam.position).addScaledVector(d,-t).length(),hide=B.patch.id!=='swing'&&t>0&&t<L+2&&r<7; veilO=damp(veilO,hide?.16:1,7,dt); for(const m of WD.veil){ m.material.transparent=veilO<.98; m.material.opacity=veilO; m.material.depthWrite=veilO>.6; } }
   if((hudT-=raw)<0){ hudT=1; hud(); } }
 function draw(){ if(S.dot){ R.setRenderTarget(rt); R.render(scene,cam); R.setRenderTarget(null); R.render(ps,pc); } else R.render(scene,cam); }
 try{
   const data=await loadGecko(p=>{ $('pb').style.width=Math.round(p*100)+'%'; });
-  WD=buildWorld(scene,data); G=new Gecko(data); scene.add(G.frame); B=new Brain(G,fx); G.update(.016);
-  for(const [k] of GOAL) if(UNI.has('gecko',k)&&!S.goals.includes(k)) S.goals.push(k); live(Date.now()-S.t); visit(); if(S.days.length>=3) goal('day3'); drawPoop(); light(); night=nightT; size(); G.chest(oc.target); cam.position.copy(oc.target).add(V(9,14,38)); busyCam=2; hud(); save();
+  WD=buildWorld(scene,data); G=new Gecko(data); scene.add(G.frame); B=new Brain(G,fx); G.update(.016); const real=[fx.sound,fx.did]; fx.sound=()=>{}; fx.did=()=>{}; if(!window.GK_TEST) B.wake(); [fx.sound,fx.did]=real;
+  for(const [k] of GOAL) if(UNI.has('gecko',k)&&!S.goals.includes(k)) S.goals.push(k); live(Date.now()-S.t); visit(); if(S.days.length>=3) goal('day3'); drawPoop(); light(); night=nightT; size(); G.chest(oc.target); { const a=B.patch.id==='left'?.85:Math.random()*.7-.3; cam.position.copy(oc.target).add(V(Math.sin(a)*38,14,Math.cos(a)*38)); } busyCam=2; hud(); save();
   await R.compileAsync(scene,cam); $('load').remove(); if(!S.name) askName(); else if(S.code&&!window.GK_TEST) CL.load(S.code).then(r=>{ if(r&&r.rev!==S.rev) adopt(r.data,r.rev); else sync(); }).catch(()=>{ link='no'; }); else sync();
   window.GK={G,B,S,cam,oc,step,draw,size,scene,sun,setView:v=>{view=v;busyCam=1.6},R}; if(!window.GK_TEST) R.setAnimationLoop(frame); window.ready=1;
 }catch(e){ console.error(e); const l=$('load'); if(l) l.innerHTML='<p>불러오지 못했어. 인터넷을 확인하고 새로고침해 줘</p>'; }
