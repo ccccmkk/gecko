@@ -61,7 +61,7 @@ export class Brain{
   *walk(w,o={}){ if(this.patch.id==='park'){ const L=this.detour(w),e=L.pop(); for(const p of L) yield* this.stride(V(p[0],1,p[1]),{...o,stop:1.3,max:7,pass:true}); if(e) w=V(e[0],w.y,e[1]); } yield* this.stride(w,o); }
   *stride(w,{speed=3.6,stop=.8,max=9,look=true,stalk=false,pass=false}={}){ // 대여섯 걸음씩 이어 걷고 가끔 멈춰 살핀다
     const g=this.g,l=V(); let bd=1e9,bt=0; let t=0,burst=stalk?rnd(.7,1.4):rnd(2.5,6),rest=0; if(look) g.lookAt=w;
-    while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break; if(d<bd-.3||rest>0||Math.abs(e)>.6){ bd=Math.min(bd,d); bt=0; } else if((bt+=this.dt)>1.2&&!g.folds) break; // 막혀서 못 가면 그만둔다
+    while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break; if(d<bd-.3||rest>0||Math.abs(e)>.6){ bd=Math.min(bd,d); bt=0; } else if((bt+=this.dt)>(this.patch.id==='park'?4:1.2)&&!g.folds) break; // 막혀서 못 가면 그만둔다
      
       if(rest>0){ rest-=this.dt; if(rest<=0) burst=stalk?rnd(.6,1.1):rnd(2.5,6); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):speed<5&&d>4?rnd(.5,1.6):0,burst=rest?burst:rnd(2,4); }
       const back=Math.abs(e)>1.2,want=rest>0?0:(back?Math.min(speed*.4,1.5):Math.abs(e)>.5&&d<5?Math.min(speed,2.2):speed)*(pass?1:clamp(d/2.2,.45,1)); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.0,-1.3,1.3)*(rest>0?.1:clamp(.4+g.v*.28,0,1.15)),8,this.dt); t+=yield; }
