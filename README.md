@@ -42,7 +42,6 @@ three.js r180 (MIT), 글꼴 Galmuri11 (SIL OFL 1.1)
 ### 움직임을 보고 만든 영상
 - 발가락 말기: TikTok @blueridgegeckos (6886177086973693189, 7017641864329268485)
 - 걸음, 코 핥기: Instagram @fringemorphs (DHkKKEtMM-Q)
-- 점프 자세: Instagram @dung_ioi (DVzXR85Elyj)
 - 서 있는 자세: X @RlbHh8 (1515301867001376769), @leopacresgecko (1791808553969410284)
 
 영상 자체는 쓰지 않았고 움직임만 참고했다.
