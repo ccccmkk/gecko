@@ -31,3 +31,10 @@ python3 -m http.server
 - 점프 자세: Scientific Reports 11:23043 (2021)
 
 three.js r180 (MIT), 글꼴 Galmuri11 (SIL OFL 1.1)
+
+## 숲 소재
+산책하는 숲의 식물, 바위, 나무껍질, 땅, 배경은 [Poly Haven](https://polyhaven.com)의 스캔 소재(CC0)를 줄여서 썼다. `tools/nature_bake.mjs`와 `tools/nature_tex.py`가 `nature/`를 만든다.
+
+## 걸음
+발 순서는 측면 순서 대각선 짝(뒷발 다음 0.45박 뒤 같은 쪽 앞발)이고, 보폭과 땅 딛는 비율은 속도로 정한다. 골반과 어깨가 반대로 돌고 꼬리가 골반을 따라 물결친다.
+참고: [Reilly & DeLancey 1997](https://journals.biologists.com/jeb/article/200/4/753/7444/Sprawling-Locomotion-in-the-Lizard-Sceloporus), [Jagnandan & Higham 2017](https://www.nature.com/articles/s41598-017-11484-7)

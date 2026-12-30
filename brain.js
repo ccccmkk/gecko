@@ -49,10 +49,10 @@ export class Brain{
   // ---------- 기본 동작 ----------
   *wait(s){ while(s>0) s-=yield; }
   *ease(s,f){ for(let t=0;t<s;){ t+=yield; f(clamp(t/s,0,1)); } }
-  *walk(w,{speed=2.6,stop=.8,max=9,look=true,stalk=false}={}){ // 걷다 멈칫하는 게 크레 걸음이라 일부러 끊는다
-    const g=this.g,l=V(); let t=0,burst=rnd(.7,1.6),rest=0; if(look) g.lookAt=w;
+  *walk(w,{speed=3.6,stop=.8,max=9,look=true,stalk=false}={}){ // 대여섯 걸음씩 이어 걷고 가끔 멈춰 살핀다
+    const g=this.g,l=V(); let t=0,burst=stalk?rnd(.7,1.4):rnd(2.5,6),rest=0; if(look) g.lookAt=w;
     while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break;
-      if(rest>0){ rest-=this.dt; if(rest<=0) burst=rnd(.6,stalk?1:2.2); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):Math.random()<.5?rnd(.15,.6):0,burst=rest?burst:rnd(.6,1.6); }
+      if(rest>0){ rest-=this.dt; if(rest<=0) burst=stalk?rnd(.6,1.1):rnd(2.5,6); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):speed<5&&d>4?rnd(.5,1.6):0,burst=rest?burst:rnd(2,4); }
       const back=Math.abs(e)>1.2,want=rest>0?0:speed*(back?.45:1)*clamp(d/2.2,.45,1); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.2,-1.45,1.45)*(rest>0?.1:clamp(.35+g.v/speed,0,1.2)),8,this.dt); t+=yield; }
     yield* this.halt(); }
   *halt(){ const g=this.g; for(let i=0;i<8;i++){ g.v*=.6; g.turn*=.5; yield; } g.v=g.turn=0; }
@@ -76,10 +76,10 @@ export class Brain{
   // 모서리를 걸어서 넘는다
   // 꼬리가 아직 앞 모서리에 걸쳐 있으면 조금 더 걸어서 뺀다
   *clear(speed){ const g=this.g; let t=0; while(g.folds&&t<7){ const e=g.folds[g.folds.length-1].e,c=g.p[12],w=g.frame.localToWorld(V(e+17,0,c.z)),[a,b]=toPatch(this.patch,w),q=this.patch.b; const to=toWorld(this.patch,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); const d=g.chest().distanceTo(to); if(d<1.4) break; const t0=g.time; yield* this.walk(to,{speed,stop:1.2,max:1.2,look:false}); t+=g.time-t0; } }
-  *cross(L,speed=2.8){ const g=this.g,A=PATCH[L.a],l=V(); if(g.folds) yield* this.clear(speed); this.free=true; yield* this.walk(L.s,{speed,stop:1.1,max:16,look:false}); g.folds=null; const ahead=L.s.clone().addScaledVector(L.d,8); yield* this.face(ahead,.16,4); g.lookAt=null; g.lookT.y=0; g.lookT.p=0;
+  *cross(L,speed=3.4){ const g=this.g,A=PATCH[L.a],l=V(); if(g.folds) yield* this.clear(speed); this.free=true; yield* this.walk(L.s,{speed,stop:1.1,max:16,look:false}); g.folds=null; const ahead=L.s.clone().addScaledVector(L.d,8); yield* this.face(ahead,.16,4); g.lookAt=null; g.lookT.y=0; g.lookT.p=0;
     g.frame.updateMatrixWorld(); g.toLocal(g.chest().addScaledVector(L.d,5),l); const c=g.p[12]; g.rebase(Math.atan2(-(l.z-c.z),l.x-c.x));
     let e=0; const F=L.f.map((f,i)=>{ if(i===0){ const d=f.e.clone().sub(g.frame.position).dot(L.d); e=d; } else e+=f.e; return {e,a:f.a*Math.PI/2}; }); this.segs=L.via?[L.a,L.via,L.b]:[L.a,L.b]; g.folds=F; g.fback=false; const end=F[F.length-1].e+1.6; let t=0,rest=0;
-    while(g.folds&&g.p[12].x<end&&t<22){ if(rest>0){ rest-=this.dt; g.v=damp(g.v,0,10,this.dt); } else { g.v=damp(g.v,speed*.85,5,this.dt); if(Math.random()<this.dt*.22) rest=rnd(.3,1.4); } g.turn=damp(g.turn,clamp(-g.h*2.5+g.p[12].z*.25,-1,1)*Math.min(1,g.v),8,this.dt); g.lookT.y=Math.sin(g.time*.9)*.18; t+=yield; }
+    while(g.folds&&g.p[12].x<end&&t<22){ if(rest>0){ rest-=this.dt; g.v=damp(g.v,0,10,this.dt); } else { g.v=damp(g.v,speed*.85,5,this.dt); if(speed<4.5&&Math.random()<this.dt*.22) rest=rnd(.3,1.4); } g.turn=damp(g.turn,clamp(-g.h*2.5+g.p[12].z*.25,-1,1)*Math.min(1,g.v),8,this.dt); g.lookT.y=Math.sin(g.time*.9)*.18; t+=yield; }
     if(!g.folds){ this.free=false; return; } g.flip(); this.patch=PATCH[L.b]; yield; const q=toWorld(this.patch,...L.out); yield* this.walk(q,{speed,stop:1.6,max:14,look:false}); this.free=false; }
   // 걸어서 갈 수 있는 길 찾기(너비 우선)
   path(to){ const Q=[[this.patch.id,[]]],seen=new Set([this.patch.id]); while(Q.length){ const [k,p]=Q.shift(); if(k===to) return p; for(const L of LINK) if(L.a===k&&!seen.has(L.b)){ seen.add(L.b); Q.push([L.b,[...p,L]]); } } return []; }
@@ -95,19 +95,19 @@ export class Brain{
     g.tong.e=0; g.mouthT=0; g.tong.side=0; this.fx.did('eyelick'); yield* this.wait(.5); }
   *lick(n,f,at){ const g=this.g; g.tong.side=0; for(let k=0;k<n;k++){ g.mouthT=.38; this.fx.sound('lick'); yield* this.ease(.11,t=>{ g.tong.e=t; if(at) g.bones[14].worldToLocal(g.tong.to.copy(at)).clampLength(3.4,5); else g.tong.to.set(4.45,-.98,Math.sin(k*2)*.12); }); f?.(k); yield* this.ease(.13,t=>g.tong.e=1-t); g.mouthT=.08; yield* this.wait(rnd(.10,.26)); if(k%6===5) yield* this.wait(rnd(.4,.9)); } g.tong.e=0; g.mouthT=0; }
   *gaze(){ const g=this.g; g.lookK=rnd(3,9); for(let i=0;i<rnd(1,4);i++){ g.lookAt=null; g.lookT.y=rnd(-.95,.95); g.lookT.p=rnd(-.35,.5); g.lookT.r=Math.random()<.25?rnd(-.3,.3):0; yield* this.wait(rnd(.7,2.6)); } }
-  *wander(){ const q=this.patch.b; yield* this.walk(toWorld(this.patch,rnd(q[0],q[1]),rnd(q[2],q[3])),{speed:rnd(1.8,3.6)}); }
+  *wander(){ const q=this.patch.b; yield* this.walk(toWorld(this.patch,rnd(q[0],q[1]),rnd(q[2],q[3])),{speed:rnd(2.8,4.6)}); }
   *stretch(){ const g=this.g; yield* this.ease(.7,t=>{ g.lift=.22*smooth(t); g.lookT.p=.5*t; }); yield* this.wait(.8); yield* this.ease(.7,t=>g.lift=.22*(1-smooth(t))); }
   *peek(){ const g=this.g; g.lookAt=null; g.lookK=2.5; g.lookT.p=-.42; g.lookT.y=rnd(-.4,.4); yield* this.wait(rnd(3,7)); }
   *tailwag(){ this.g.wag=.8; yield* this.wait(rnd(.8,1.6)); this.g.wag=0; }
   *hop(){ // 점프는 드물다: 가까운 납작한 자리로만, 겁먹었을 때나 밤에 아주 가끔
     const o={rock:['floor'],floor:['rock'],shelf:['rock'],back:['shelf'],left:['shelf'],glass:['floor'],swing:['shelf','rock']}[this.patch.id],id=pick(o),q=PATCH[id].b; yield* this.jump(id,rnd(q[0],q[1]),rnd(q[2],q[3])); }
-  *stroll(){ const c=this.g.chest(),q=this.patch.b,a=rnd(0,6.28),d=rnd(6,15); yield* this.walk(V(clamp(c.x+Math.cos(a)*d,q[0],q[1]),0,clamp(c.z+Math.sin(a)*d,q[2],q[3])),{speed:rnd(2.4,3.8)}); }
+  *stroll(){ const c=this.g.chest(),q=this.patch.b,a=rnd(0,6.28),d=rnd(6,15); yield* this.walk(V(clamp(c.x+Math.cos(a)*d,q[0],q[1]),0,clamp(c.z+Math.sin(a)*d,q[2],q[3])),{speed:rnd(3,5)}); }
   // 산책 인사: 0 꼬리 인사, 1 눈 닦기, 2 기지개, 3 코 인사(핥기)
   greet(k){ const me=this,g=this.g; return this.run('greet',[function*(){ g.lookK=6; g.lookT.p=.4; yield* me.ease(.35,t=>g.lift=.2*smooth(t)); g.wag=.9; yield* me.wait(1.3); g.wag=0; yield* me.ease(.35,t=>g.lift=.2*(1-smooth(t))); },()=>me.lickEye(),()=>me.stretch(),function*(){ g.lookT.p=.05; yield* me.lick(3); }][k]()); }
   *meet(o){ const me=this; yield* this.walk(o,{speed:5,stop:6.2,max:9}); yield* this.face(o,.2,2); yield* this.wait(.2); yield* this.lick(3); this.g.wag=.7; yield* this.wait(1); this.g.wag=0; }
-  *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.18) return yield* this.jump('swing',-4,4.45); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; yield* this.travel(pick(near),rnd(2.2,3.4)); yield* this.gaze(); }
+  *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.18) return yield* this.jump('swing',-4,4.45); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; yield* this.travel(pick(near),rnd(3,4.4)); yield* this.gaze(); }
   *rest(){ const g=this.g,day=this.calm>.5; g.lookAt=null; g.lookK=1.6; g.lookT.y=rnd(-.35,.35); g.lookT.p=rnd(-.12,.12); g.lookT.r=0; this.crouchT=.35; yield* this.wait(day?rnd(3,8):rnd(2,5)); this.crouchT=0; } // 배를 깔고 가만히
-  *shuffle(){ const g=this.g,c=g.chest(),q=this.patch.b,[a,b]=this.where; yield* this.walk(toWorld(this.patch,clamp(a+rnd(-3,3),q[0],q[1]),clamp(b+rnd(-2,2),q[2],q[3])),{speed:rnd(1.4,2.2),stop:.7,max:5}); }
+  *shuffle(){ const g=this.g,c=g.chest(),q=this.patch.b,[a,b]=this.where; yield* this.walk(toWorld(this.patch,clamp(a+rnd(-3,3),q[0],q[1]),clamp(b+rnd(-2,2),q[2],q[3])),{speed:rnd(2.2,3.2),stop:.7,max:5}); }
   *flee(){ const q=this.patch.b,g=this.g,[a]=this.where; yield* this.walk(toWorld(this.patch,a>(q[0]+q[1])/2?q[0]:q[1],rnd(q[2],q[3])),{speed:6.5,max:3,look:false}); }
   // 낮에는 쉬엄쉬엄, 밤에는 더 부지런히 돌아다닌다
   choose(){ if(this.patch.id==='park'){ const o=[['gaze',2],['lickEye',.8],['stroll',2.6],['tailwag',.5],['stretch',.4],['rest',.8]]; let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); return; }
