@@ -34,3 +34,5 @@ form{display:grid}input{font-size:18px;padding:12px;margin-bottom:18px;width:100
 #load{position:fixed;inset:0;display:grid;place-content:center;gap:14px;background:var(--bg);text-align:center;font-size:18px;padding:20px}#load .bar{width:220px;height:12px}
 @media(max-height:520px){aside{bottom:auto;top:76px;grid-auto-flow:column}footer button{min-height:52px;grid-auto-flow:column}#card{width:300px}}
 @media(prefers-reduced-motion:reduce){.low{animation:none;box-shadow:0 0 0 2px #d92b3a}.bar s,.bar u{transition:none}}
+#dlg{display:none}#dlg[open]{display:grid;gap:20px}#dlg h1{margin:0}h2{font-size:16px;color:var(--gold);margin-bottom:10px}#dlg button{min-height:46px;width:100%}#dlg input{margin-bottom:12px}#cf{display:grid;gap:14px}
+#code{font-size:21px;letter-spacing:1px;text-align:center;padding:12px 4px;margin-bottom:12px;background:var(--ink);user-select:all;-webkit-user-select:all}.note{font-size:13px;color:var(--dim);margin-top:12px}#berr{margin:0 0 10px;min-height:18px}

@@ -16,6 +16,7 @@ python3 -m http.server
 | `brain.js` | 걷기, 점프, 벽타기, 눈 핥기, 사냥, 먹기 같은 행동 |
 | `world.js` | 사육장과 걸을 수 있는 면 |
 | `main.js` | 조명, 카메라, 돌보기, 저장, 3D 도트 모드 |
+| `cloud.js` | 내 개코 데려오기: 번호로 서버에 저장하고 불러오기 |
 | `gecko.bin`, `gecko.json`, `*.webp` | 미리 조형하고 구운 몸과 피부 |
 
 몸과 피부는 `tools/gecko_sculpt.py`가 만든다.

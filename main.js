@@ -3,16 +3,29 @@ import {OrbitControls} from './OrbitControls.js';
 import {loadGecko,Gecko,clamp,lerp,damp,smooth} from './gecko.js';
 import {buildWorld,support,PATCH,toWorld,toPatch,W,D,H} from './world.js';
 import {Brain} from './brain.js';
+import * as CL from './cloud.js';
 const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),HR=36e5,DAY=864e5;
 // ---------- 저장 ----------
-const KEY='kcm_gecko',S={name:'',born:Date.now(),t:Date.now(),food:62,water:58,bond:8,g:38,ate:0,bugs:0,days:[],poop:[],due:0,wetT:0,dot:false,snd:true,lamp:'auto'};
+const KEY='kcm_gecko',S={name:'',born:Date.now(),t:Date.now(),food:62,water:58,bond:8,g:38,ate:0,bugs:0,days:[],poop:[],due:0,wetT:0,dot:false,snd:true,lamp:'auto',clean:0,goals:[],code:'',rev:0};
 try{ Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{}); }catch(e){}
-const save=()=>{ S.t=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} };
+const save=quiet=>{ S.t=Date.now(); if(!quiet) later(); try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} };
+// ---------- 서버: 이 기기 설정(소리, 도트)은 빼고 개코만 올린다 ----------
+const SHARE=['name','born','t','food','water','bond','g','ate','bugs','days','poop','due','wetT','clean','goals']; let syncing=false,dirty=false,link='';
+const pack=()=>Object.fromEntries(SHARE.map(k=>[k,S[k]]));
+const num=(v,a,b,d)=>Number.isFinite(+v)?Math.min(b,Math.max(a,+v)):d;
+function adopt(d,rev){ // 서버에서 온 값은 형태를 확인하고 받는다
+  const n=Date.now(); S.name=String(d.name||'').slice(0,10); S.born=num(d.born,0,n,n); S.t=num(d.t,0,n,n); for(const k of ['food','water','bond']) S[k]=num(d[k],0,100,50); S.g=num(d.g,20,55,38); for(const k of ['ate','bugs','clean']) S[k]=num(d[k],0,1e7,0); S.due=num(d.due,0,n+DAY*3,0); S.wetT=num(d.wetT,0,n,0);
+  S.days=(Array.isArray(d.days)?d.days:[]).map(String).slice(-30); S.goals=(Array.isArray(d.goals)?d.goals:[]).map(String).slice(0,40); S.poop=(Array.isArray(d.poop)?d.poop:[]).slice(0,3).filter(q=>Array.isArray(q)&&q.length===3&&q.every(Number.isFinite)); S.rev=rev; live(n-S.t); visit(); drawPoop(); hud(); save(true); }
+async function sync(){ if(syncing||!S.name||window.GK_TEST) return; if(!S.code) S.code=CL.newCode(); syncing=true; dirty=false;
+  try{ S.t=Date.now(); const r=await CL.save(S.code,pack(),S.rev); if(r.ok) S.rev=r.rev; else if(r.why==='newer'){ adopt(r.data,r.rev); toast('다른 기기에서 돌본 기록을 받아 왔어'); } link=r.ok||r.why==='newer'?'ok':'no'; }catch(e){ link='no'; dirty=true; } syncing=false; save(true); bookLine(); }
+let sT; const later=()=>{ dirty=true; clearTimeout(sT); sT=setTimeout(sync,2500); };
+const bookLine=()=>{ $('code').textContent=S.code?CL.pretty(S.code):'이름을 지으면 나와'; $('link').textContent=link==='no'?'지금은 서버에 못 올렸어. 이 기기에는 저장돼 있고 이어지면 다시 올릴게':'이 번호를 다른 기기에서 넣으면 개코가 그대로 와. 번호를 아는 사람은 누구나 데려갈 수 있으니 혼자만 알고 있어'; };
+const visit=()=>{ if(!S.days.includes(today())){ S.days.push(today()); S.days=S.days.slice(-30); } };
 const today=()=>{ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); };
 function live(ms){ const h=ms/HR; S.food=clamp(S.food-h*2.2,0,100); S.water=clamp(S.water-h*3,0,100); if(S.due&&Date.now()>S.due&&S.poop.length<3){ S.due=0; S.poop.push([Math.random()*18-8,4+Math.random()*4.5,Math.random()*6]); drawPoop(); } }
 // 도전과제: 유니코인은 포털 공용 지갑으로 간다
 const GOAL=[['name','이름 지어 주기',5],['cgd','슈퍼푸드 먹이기',5],['cricket1','첫 사냥 성공',5],['mist','분무하고 물 마시게 하기',5],['pet','쓰다듬기 허락받기',5],['eyelick','눈 핥는 순간 보기',5],['belly','앞유리에 붙은 배 보기',10],['clean5','똥 다섯 번 치우기',10],['cricket10','귀뚜라미 열 마리 사냥',15],['day3','사흘 돌보기',15],['bond','친밀도 100 채우기',30]];
-function goal(id){ const g=GOAL.find(q=>q[0]===id); if(g&&UNI.earn('gecko',id,g[1],g[2])){ toast(`${g[1]} · 유니코인 +${g[2]}`,1); sound('coin'); hud(); } }
+function goal(id){ const g=GOAL.find(q=>q[0]===id); if(!g||S.goals.includes(id)) return; S.goals.push(id); later(); if(UNI.earn('gecko',id,g[1],g[2])){ toast(`${g[1]} · 유니코인 +${g[2]}`,1); sound('coin'); hud(); } }
 // ---------- 소리(파일 없이 합성) ----------
 let ac; const wake=()=>{ if(!ac) try{ ac=new (window.AudioContext||webkitAudioContext)(); }catch(e){} ac?.state==='suspended'&&ac.resume(); };
 function sound(k){ if(!S.snd||!ac||ac.state!=='running') return; const t=ac.currentTime,p=.92+Math.random()*.16,out=ac.createGain(); out.connect(ac.destination);
@@ -111,9 +124,14 @@ $('b-snd').onclick=()=>{ S.snd=!S.snd; wake(); hud(); save(); sound('tap'); };
 $('b-cam').onclick=act(()=>{ view=(view+1)%3; busyCam=1.6; toast(['전신 보기','얼굴 보기','사육장 전체'][view]); });
 const light=()=>{ const h=new Date().getHours(); nightT=S.lamp==='auto'?(h>=20||h<7?1:0):S.lamp==='night'?1:0; };
 // 이름
-const dlg=$('dlg'); const askName=()=>{ $('name').value=S.name; dlg.showModal(); if(S.name) $('name').select(); }; $('b-name').onclick=askName; dlg.oncancel=e=>{ if(!S.name) e.preventDefault(); };
+const dlg=$('dlg'); const askName=()=>{ $('name').value=S.name; $('mine').hidden=!S.name; $('dt').textContent=S.name?'내 개코':'이름을 지어 줘'; $('dx').hidden=!S.name; $('cf').hidden=true; $('bf').hidden=false; $('berr').textContent=''; $('bcode').value=''; bookLine(); dlg.showModal(); if(S.name) $('name').select(); }; $('b-name').onclick=askName; $('dx').onclick=()=>dlg.close(); $('copy').onclick=async()=>{ if(!S.code) return; try{ await navigator.clipboard.writeText(CL.pretty(S.code)); $('copy').textContent='복사했어'; }catch(e){ const r=document.createRange(); r.selectNodeContents($('code')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent='길게 눌러 복사해 줘'; } setTimeout(()=>$('copy').textContent='복사',2200); };
+let found=null; $('bf').onsubmit=async e=>{ e.preventDefault(); const c=CL.clean($('bcode').value),er=$('berr'); if(!CL.valid(c)) return er.textContent='번호는 열두 자리야. 다시 확인해 줘'; if(c===S.code) return er.textContent='지금 키우는 개코 번호야'; er.textContent='찾는 중';
+  try{ const r=await CL.load(c); if(!r) return er.textContent='그 번호의 개코가 없어'; found={c,r}; er.textContent=''; if(!S.name) return bring(); $('ct').textContent=`${String(r.data.name).slice(0,10)}를 데려오면 이 기기의 ${S.name}는 나가. ${S.name}를 다시 부르려면 위 번호가 꼭 있어야 해`; $('bf').hidden=true; $('cf').hidden=false; }catch(x){ er.textContent='서버에 닿지 않아. 조금 뒤에 다시 해 줘'; } };
+async function bring(){ const {c,r}=found; if(S.name&&S.code){ await sync(); if(link==='no'){ $('cf').hidden=true; $('bf').hidden=false; return $('berr').textContent=`${S.name}를 서버에 못 올려서 멈췄어. 인터넷을 확인하고 다시 해 줘`; } } S.code=c; link='ok'; adopt(r.data,r.rev); dlg.close(); later(); toast(`${S.name}가 집에 왔어`,1); }
+$('cy').onclick=bring; $('cn').onclick=()=>{ $('cf').hidden=true; $('bf').hidden=false; };
+dlg.oncancel=e=>{ if(!S.name) e.preventDefault(); };
 $('nform').onsubmit=e=>{ e.preventDefault(); wake(); const n=$('name').value.trim().slice(0,10); if(!n){ $('name').focus(); return; } const first=!S.name; S.name=n; if(first){ S.born=Date.now(); goal('name'); up('bond',3); setTimeout(()=>toast('바닥이나 바위를 톡 치면 불러올 수 있어'),3400); } dlg.close(); hud(); save(); };
-$('b-uni').onclick=()=>{ $('goals').innerHTML=GOAL.map(([k,n,c])=>`<li class="${UNI.has('gecko',k)?'done':''}"><span>${n}</span><b>${UNI.has('gecko',k)?'받음':'+'+c}</b></li>`).join(''); $('book').showModal(); }; $('book').onclick=e=>{ if(e.target===$('book')||e.target.closest('button')) $('book').close(); };
+$('b-uni').onclick=()=>{ $('goals').innerHTML=GOAL.map(([k,n,c])=>`<li class="${S.goals.includes(k)?'done':''}"><span>${n}</span><b>${S.goals.includes(k)?'받음':'+'+c}</b></li>`).join(''); $('book').showModal(); }; $('book').onclick=e=>{ if(e.target===$('book')||e.target.closest('button')) $('book').close(); };
 // 톡 누르기: 개코면 쓰다듬기, 똥이면 청소, 그 밖엔 부르기
 const ray=new T.Raycaster(); let dn=null; const pick=e=>ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
 cv.addEventListener('pointerdown',e=>{ if(!SP.on) return; pick(e); if(ray.ray.distanceToPoint(SP.p)<2.6||ray.ray.distanceToPoint(V(0,.6,3).add(SP.p))<1.4){ drag=true; oc.enabled=false; e.stopImmediatePropagation(); } },true);
@@ -145,8 +163,8 @@ function draw(){ if(S.dot){ R.setRenderTarget(rt); R.render(scene,cam); R.setRen
 try{
   const data=await loadGecko(p=>{ $('pb').style.width=Math.round(p*100)+'%'; });
   WD=buildWorld(scene,data); G=new Gecko(data); scene.add(G.frame); B=new Brain(G,fx); G.update(.016);
-  live(Date.now()-S.t); if(!S.days.includes(today())){ S.days.push(today()); S.days=S.days.slice(-30); } if(S.days.length>=3) goal('day3'); drawPoop(); light(); night=nightT; size(); G.chest(oc.target); cam.position.copy(oc.target).add(V(9,14,38)); busyCam=2; hud(); save();
-  await R.compileAsync(scene,cam); $('load').remove(); if(!S.name) askName();
+  for(const [k] of GOAL) if(UNI.has('gecko',k)&&!S.goals.includes(k)) S.goals.push(k); live(Date.now()-S.t); visit(); if(S.days.length>=3) goal('day3'); drawPoop(); light(); night=nightT; size(); G.chest(oc.target); cam.position.copy(oc.target).add(V(9,14,38)); busyCam=2; hud(); save();
+  await R.compileAsync(scene,cam); $('load').remove(); if(!S.name) askName(); else if(S.code&&!window.GK_TEST) CL.load(S.code).then(r=>{ if(r&&r.rev!==S.rev) adopt(r.data,r.rev); else sync(); }).catch(()=>{ link='no'; }); else sync();
   window.GK={G,B,S,cam,oc,step,draw,size,scene,sun,setView:v=>{view=v;busyCam=1.6},R}; if(!window.GK_TEST) R.setAnimationLoop(frame); window.ready=1;
 }catch(e){ console.error(e); const l=$('load'); if(l) l.innerHTML='<p>불러오지 못했어. 인터넷을 확인하고 새로고침해 줘</p>'; }
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) save(); else last=performance.now(); }); addEventListener('pagehide',save); setInterval(()=>{ if(!document.hidden) save(); },15000);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){ save(true); if(dirty) sync(); } else { last=performance.now(); if(S.code&&S.name&&!dirty&&!window.GK_TEST) CL.load(S.code).then(r=>{ if(r&&r.rev!==S.rev&&!syncing) adopt(r.data,r.rev); }).catch(()=>{}); } }); addEventListener('pagehide',()=>save(true)); setInterval(()=>{ if(!document.hidden) save(true); },15000); setInterval(()=>{ if(!document.hidden&&(dirty||link==='no')) sync(); },60000); addEventListener('online',()=>dirty&&sync());
