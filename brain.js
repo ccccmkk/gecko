@@ -25,15 +25,17 @@ export class Brain{
   basis(p,dir){ const y=p.n,x=dir.clone().addScaledVector(y,-dir.dot(y)).normalize(),z=V().crossVectors(x,y); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z)); }
   sit(id,a,b,ang){ const p=PATCH[id]; this.patch=p; const d=p.u.clone().multiplyScalar(Math.cos(ang)).addScaledVector(p.v,-Math.sin(ang)); this.g.air=0; this.g.place(toWorld(p,a,b),this.basis(p,d)); }
   // 뛰는 중이나 모서리를 넘는 중에는 끊지 않고, 끝나자마자 이어서 한다
-  run(kind,gen){ if(this.busy||(this.g.folds&&!this.g.fback&&this.job)){ this.pend=[kind,gen]; return true; } this.pend=null; const g=this.g; g.v=g.turn=g.lunge=0; g.mouthT=0; g.tong.e=0; g.tong.up=false; g.smear(0); g.wag=0; g.pose=g.paw=null; this.free=false; if(g.folds&&!g.fback){ this.settle(); } g.perch=false; g.lookAt=null; g.lookK=5; g.lookT.r=0; this.crouchT=0; this.kind=kind; this.job=gen; return true; }
+  // 모서리를 넘는 중인가. 바위 옆면은 좁아서 몸이 웬만큼 내려올 때까지 꺾지 않는다
+  get mid(){ const g=this.g; return !!g.folds&&(!g.fback||!!this.segs?.includes('face')&&g.p[12].x<g.folds[g.folds.length-1].e+4.5); }
+  run(kind,gen){ if(this.busy||(this.mid&&this.job)){ this.pend=[kind,gen]; return true; } this.pend=null; const g=this.g; g.v=g.turn=g.lunge=0; g.mouthT=0; g.tong.e=0; g.tong.up=false; g.smear(0); g.wag=0; g.pose=g.paw=null; this.free=false; if(g.folds&&!g.fback){ this.settle(); } g.perch=false; g.lookAt=null; g.lookK=5; g.lookT.r=0; this.crouchT=0; this.kind=kind; this.job=gen; return true; }
   get where(){ return toPatch(this.patch,this.g.frame.localToWorld(this._w.copy(this.g.p[12]).setY(0))); }
   update(dt){
-    const g=this.g; if(this.pend&&!this.busy&&!(g.folds&&!g.fback)){ const [k,j]=this.pend; this.pend=null; this.job=null; this.run(k,j); } g.crouch=damp(g.crouch,this.crouchT||0,10,dt);
+    const g=this.g; if(this.pend&&!this.busy&&!(this.mid&&this.job)){ const [k,j]=this.pend; this.pend=null; this.job=null; this.run(k,j); } g.crouch=damp(g.crouch,this.crouchT||0,10,dt);
     if(!this.job){ this.next-=dt; if(this.next<=0) this.choose(); }
     if(this.job){ this.dt=dt; const r=this.job.next(dt); if(r.done){ this.job=null; this.kind=''; g.v=g.turn=0; this.next=rnd(.3,1.4); } }
     // 면 밖으로 새지 않게 가슴 위치를 조금씩 되민다
     if(g.folds&&g.fback&&Math.min(...g.p.map(k=>k.x))>g.folds[g.folds.length-1].e+1) g.folds=null;
-    if(!this.busy&&!this.free&&!g.folds){ const [a,b]=this.where,q=this.patch.b,ca=clamp(a,q[0]-1.5,q[1]+1.5),cb=clamp(b,q[2]-.8,q[3]+.8); if(ca!==a||cb!==b){ const w=toWorld(this.patch,ca,cb); g.frame.worldToLocal(w); g.p[12].x=damp(g.p[12].x,w.x,6,dt); g.p[12].z=damp(g.p[12].z,w.z,6,dt); } }
+    if(!this.busy&&!this.free&&!g.folds){ const [a,b]=this.where,q=this.patch.b,ca=clamp(a,q[0]-1.5,q[1]+1.5),cb=clamp(b,q[2]-.8,q[3]+.8); if(ca!==a||cb!==b){ const w=toWorld(this.patch,ca,cb); g.frame.worldToLocal(w); const dx=(w.x-g.p[12].x)*(1-Math.exp(-6*dt)),dz=(w.z-g.p[12].z)*(1-Math.exp(-6*dt)),k=Math.min(1,2.4*dt/(Math.hypot(dx,dz)||1)); g.p[12].x+=dx*k; g.p[12].z+=dz*k; } /* 휙 끌려가지 않게 걷는 속도 아래로만 */ }
     g.wall=damp(g.wall||0,this.patch.flat||g.folds?0:1,2,dt); g.perk=damp(g.perk||0,this.perkT||0,3.2,dt); if(this.kind!=='perk'&&this.kind!=='perked') this.perkT=0; g.scan=this.kind==='wander'||this.kind==='roam'||this.kind==='stroll'?1:0;
     if(!this.busy&&!g.folds) this.avoid(dt);
     g.update(dt);
@@ -58,8 +60,9 @@ export class Brain{
     for(let k=e;k>=0;k=P[k]) L.unshift(at(k%N,k/N|0)); const out=[]; let i=-1,p=A; while(i<L.length-1){ let j=L.length-1; while(j>i+1&&!see(p,L[j])) j--; p=L[j]; i=j; out.push(p); } return out; }
   *walk(w,o={}){ if(this.patch.id==='park'){ const L=this.detour(w),e=L.pop(); for(const p of L) yield* this.stride(V(p[0],1,p[1]),{...o,stop:1.3,max:7,pass:true}); if(e) w=V(e[0],w.y,e[1]); } yield* this.stride(w,o); }
   *stride(w,{speed=3.6,stop=.8,max=9,look=true,stalk=false,pass=false}={}){ // 대여섯 걸음씩 이어 걷고 가끔 멈춰 살핀다
-    const g=this.g,l=V(); let t=0,burst=stalk?rnd(.7,1.4):rnd(2.5,6),rest=0; if(look) g.lookAt=w;
-    while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break;
+    const g=this.g,l=V(); let bd=1e9,bt=0; let t=0,burst=stalk?rnd(.7,1.4):rnd(2.5,6),rest=0; if(look) g.lookAt=w;
+    while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break; if(d<bd-.3||rest>0||Math.abs(e)>.6){ bd=Math.min(bd,d); bt=0; } else if((bt+=this.dt)>1.2&&!g.folds) break; // 막혀서 못 가면 그만둔다
+     
       if(rest>0){ rest-=this.dt; if(rest<=0) burst=stalk?rnd(.6,1.1):rnd(2.5,6); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):speed<5&&d>4?rnd(.5,1.6):0,burst=rest?burst:rnd(2,4); }
       const back=Math.abs(e)>1.2,want=rest>0?0:(back?Math.min(speed*.4,1.5):Math.abs(e)>.5&&d<5?Math.min(speed,2.2):speed)*(pass?1:clamp(d/2.2,.45,1)); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.0,-1.3,1.3)*(rest>0?.1:clamp(.4+g.v*.28,0,1.15)),8,this.dt); t+=yield; }
     if(!pass){ yield* this.halt(); if(look&&!stalk&&['wander','roam','stroll'].includes(this.kind)&&Math.random()<.4) yield* this.sniff(); } }
@@ -68,15 +71,19 @@ export class Brain{
   *halt(){ const g=this.g; for(let i=0;i<8;i++){ g.v*=.6; g.turn*=.5; yield; } g.v=g.turn=0; }
   *face(w,tol=.4,max=4){ const g=this.g,l=V(); let t=0; g.lookAt=w; while(t<max){ const e=g.angleTo(g.toLocal(w,l)); if(Math.abs(e)<tol) break; g.turn=damp(g.turn,Math.sign(e)*Math.min(1.25,.45+Math.abs(e)),6,this.dt); g.v=damp(g.v,.75,6,this.dt); t+=yield; } yield* this.halt(); }
   *jump(id,a,b,dir){
-    const g=this.g,to=PATCH[id],P=toWorld(to,a,b); yield* this.face(P,.7,2.2);
+    const g=this.g,to=PATCH[id],P=toWorld(to,a,b); if(g.folds) yield* this.clear(4.6); { // 뛰기 전에 땅에서 미리 돌아선다(공중에서 휙 돌지 않게)
+      const c=g.chest(),q=P.clone().sub(c).setY(0).normalize(); if(to.flat&&this.patch.flat){ const e=dir?dir.clone():id==='floor'?V(a>4.2?1:-1,0,0):V(Math.sign(q.x||1),0,0); q.addScaledVector(e,.9).normalize(); yield* this.face(c.add(q.multiplyScalar(20)),.3,3.2); } else yield* this.face(P,.5,2.6); }
     g.lookAt=P; this.crouchT=1; g.wag=.55; yield* this.wait(rnd(.45,.8)); g.wag=0;
     this.busy=true; g.lookAt=null; g.lookT.y=0; g.lookT.p=.15; g.v=g.turn=0; g.rebase(); const p0=g.frame.position.clone(),q0=g.frame.quaternion.clone(),dist=p0.distanceTo(P);
     if(!dir){ dir=P.clone().sub(p0); if(!to.flat) dir.set(dir.x*.35,Math.abs(dir.y)*.4+dist*.5,dir.z*.35); else if(id==='floor') dir.set(a>4.2?1:-1,0,rnd(-.05,.12)); else if(id==='swing') dir.set(Math.sign(dir.x||1),0,0); else if(id==='shelf') dir.set(a<-4?-1:Math.sign(dir.x||1),0,rnd(-.1,.1)); else dir.set(Math.sign(dir.x||1),0,dir.z/dist*.5); }
     const q1=this.basis(to,dir),S=clamp(.24+dist*.018,.36,.8),arc=1.5+dist*.10; this.crouchT=0; g.lift=0; this.fx.sound('jump');
-    const mid=this.route(p0,P,arc); let t=0;
-    while(t<1){ t=Math.min(1,t+(yield)/S); g.air=smooth(t*5)*(1-smooth((t-.86)/.14)*.6); const e=t; g.frame.position.set(0,0,0).addScaledVector(p0,(1-e)*(1-e)).addScaledVector(mid,2*e*(1-e)).addScaledVector(P,e*e); g.frame.quaternion.slerpQuaternions(q0,q1,smooth((t-.12)/.75)); }
-    g.frame.position.copy(P); g.frame.quaternion.copy(q1); this.patch=to; this.busy=false; g.crouch=1.1; this.fx.sound('land'); this.fx.landed(id);
-    for(let k=0;k<12;k++){ g.air*=.62; yield; } g.air=0; for(const l of g.legs) l.pitch=0; yield* this.wait(.35);
+    const mid=id==='swing'?V(p0.x-2.5,P.y+9.5,(p0.z+P.z)/2):this.route(p0,P,arc); let t=0;
+    while(t<1){ t=Math.min(1,t+(yield)/S); g.air=smooth(t*5)*(1-smooth((t-.86)/.14)*.6); const e=t; g.frame.position.set(0,0,0).addScaledVector(p0,(1-e)*(1-e)).addScaledVector(mid,2*e*(1-e)).addScaledVector(P,e*e); g.airT=t;
+      // 몸은 날아가는 방향을 따라 기운다. 차고 오를 때 머리를 들고, 마지막에 디딜 면에 맞춘다
+      const vel=mid.clone().sub(p0).multiplyScalar(1-e).addScaledVector(P.clone().sub(mid),e).normalize(),up=V(0,1,0).applyQuaternion(q0).lerp(V(0,1,0).applyQuaternion(q1),e); if(Math.abs(vel.dot(up.normalize()))>.94) up.copy(V(1,0,0).applyQuaternion(q0)).negate(); const qf=this.basis({n:up.addScaledVector(vel,-up.dot(vel)).normalize()},vel);
+      g.frame.quaternion.copy(q0).slerp(qf,smooth(t/.3)*.85).slerp(q1,smooth((t-.5)/.42)); }
+    g.frame.position.copy(P); g.frame.quaternion.copy(q1); this.patch=to; this.busy=false; g.crouch=1.1; this.fx.sound('land'); this.fx.landed(id); for(const l of g.legs){ g.clampFoot?.(l.f); l.to.copy(l.f); }
+    for(let k=0;k<12;k++){ g.air*=.62; yield; } g.air=0; g.airT=0; for(const l of g.legs) l.pitch=0; yield* this.wait(.35);
   }
   // 점프 길: 선반, 코코넛, 은신처, 덩굴을 뚫지 않는 포물선을 여러 개 중에서 고른다
   route(a,b,arc){ const q=V(),cost=m=>{ let c=0; for(let i=2;i<=16;i++){ const t=i/18; q.set(0,0,0).addScaledVector(a,(1-t)*(1-t)).addScaledVector(m,2*t*(1-t)).addScaledVector(b,t*t); q.y+=.6; const box=(x0,x1,y0,y1,z0,z1)=>{ const d=Math.min(q.x-x0,x1-q.x,q.y-y0,y1-q.y,q.z-z0,z1-q.z); if(d>0) c+=1+d; }; const near=t<.2||t>.8?0:1.6;
@@ -85,7 +92,8 @@ export class Brain{
     let best=null,bc=1e9; const base=a.clone().lerp(b,.5); for(const x of [0,-6,6,-12,12]) for(const z of [0,5,10,15]) for(const y of [2*arc,arc,3*arc+4,-3]){ const m=base.clone().add(V(x,y,z)); const c=cost(m)+(Math.abs(x)+z)*.01; if(c<bc){ bc=c; best=m; } } return best; }
   // 모서리를 걸어서 넘는다
   // 꼬리가 아직 앞 모서리에 걸쳐 있으면 조금 더 걸어서 뺀다
-  *clear(speed){ const g=this.g; let t=0; while(g.folds&&t<7){ const e=g.folds[g.folds.length-1].e,c=g.p[12],w=g.frame.localToWorld(V(e+17,0,c.z)),[a,b]=toPatch(this.patch,w),q=this.patch.b; const to=toWorld(this.patch,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); const d=g.chest().distanceTo(to); if(d<1.4) break; const t0=g.time; yield* this.walk(to,{speed,stop:1.2,max:1.2,look:false}); t+=g.time-t0; } }
+  *clear(speed){ const g=this.g; let t=0; while(g.folds&&t<7){ const e=g.folds[g.folds.length-1].e,c=g.p[12],w=g.frame.localToWorld(V(e+17,0,c.z)),[a,b]=toPatch(this.patch,w),q=this.patch.b; const to=toWorld(this.patch,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); const d=g.chest().distanceTo(to); if(d<2.2){ let m=0; for(const x of [q[0],q[1]]) for(const y of [q[2],q[3]]){ const k=toWorld(this.patch,x,y),n=k.distanceTo(g.chest()); if(n>m){ m=n; to.copy(k); } } if(m<2.2) break; } // 앞이 막히면 옆으로 길게 걸어서 꼬리를 뺀다
+      const t0=g.time; yield* this.walk(to,{speed,stop:1.2,max:1.2,look:false}); t+=g.time-t0; } }
   *cross(L,speed=3.4){ const g=this.g,A=PATCH[L.a],l=V(); if(g.folds) yield* this.clear(speed); this.free=true; yield* this.walk(L.s,{speed,stop:1.1,max:16,look:false}); g.folds=null; const ahead=L.s.clone().addScaledVector(L.d,8); yield* this.face(ahead,.16,4); g.lookAt=null; g.lookT.y=0; g.lookT.p=0;
     g.frame.updateMatrixWorld(); g.toLocal(g.chest().addScaledVector(L.d,5),l); const c=g.p[12]; g.rebase(Math.atan2(-(l.z-c.z),l.x-c.x));
     let e=0; const F=L.f.map((f,i)=>{ if(i===0){ const d=f.e.clone().sub(g.frame.position).dot(L.d); e=d; } else e+=f.e; return {e,a:f.a*Math.PI/2}; }); this.segs=L.via?[L.a,L.via,L.b]:[L.a,L.b]; g.folds=F; g.fback=false; const end=F[F.length-1].e+1.6; let t=0,rest=0;
@@ -94,7 +102,14 @@ export class Brain{
   // 걸어서 갈 수 있는 길 찾기(너비 우선)
   path(to){ const Q=[[this.patch.id,[]]],seen=new Set([this.patch.id]); while(Q.length){ const [k,p]=Q.shift(); if(k===to) return p; for(const L of LINK) if(L.a===k&&!seen.has(L.b)){ seen.add(L.b); Q.push([L.b,[...p,L]]); } } return []; }
   // 부름을 받았거나 먹이가 있을 때: 한 번에 넘을 수 있으면 걷고, 멀리 돌아야 하면 뛴다
-  *hurry(id,a,b){ const p=this.path(id); if(id!=='swing'&&this.patch.id!=='swing'&&p.length===1) yield* this.cross(p[0],5.2); else if(this.patch.id!==id){ if(this.patch.id==='floor'&&(id==='swing'||id==='back')) yield* this.jump('rock',3,-1.4); yield* this.jump(id,a,b); } }
+  // 높은 자리는 한 번에 날지 않는다. 바닥 → 은신처 → 선반으로 올라가서, 뒷벽은 걸어 오르고 발판은 선반 오른쪽 끝에서 뛴다
+  *hurry(id,a,b){ const at=this.patch.id; if(at===id) return; const p=this.path(id); if(p.length===1) return yield* this.cross(p[0],5.2);
+    const up=id==='back'||id==='swing'||id==='shelf'; if(up&&(at==='floor'||at==='glass')){ if(at==='glass') yield* this.hurry('floor',2,6); yield* this.jump('rock',4,-1.4); return yield* this.hurry(id,a,b); }
+    if(id==='swing'&&at!=='shelf') yield* this.hurry('shelf',5.5,-6); else if(id==='back'&&at==='rock'){ yield* this.jump('shelf',-3,-6); return yield* this.hurry(id,a,b); }
+    if(id==='swing'){ this.free=true; yield* this.walk(toWorld(PATCH.shelf,6.6,-6),{speed:4.6,stop:1.1,max:7}); yield* this.jump('swing',-3,4.45,V(-1,0,0)); this.free=false; return; }
+    if((at==='swing'||at==='back'||at==='left'||at==='shelf')&&id==='glass'){ yield* this.hurry('floor',2,6); return yield* this.hurry(id,a,b); }
+    if(at==='swing'&&(id==='left'||id==='back')){ yield* this.jump('shelf',-6,-5.6); return yield* this.hurry(id,a,b); }
+    yield* this.jump(id,a,b); }
   *travel(id,speed){ for(const L of this.path(id)) yield* this.cross(L,speed); }
   *go(id,a,b){ if(this.patch.id!==id) yield* this.hurry(id,a,b); yield* this.walk(toWorld(PATCH[id],a,b),{speed:4.6,stop:1}); }
   // ---------- 행동 ----------
@@ -109,6 +124,7 @@ export class Brain{
   *stretch(){ const g=this.g; yield* this.ease(.7,t=>{ g.lift=.22*smooth(t); g.lookT.p=.5*t; }); yield* this.wait(.8); yield* this.ease(.7,t=>g.lift=.22*(1-smooth(t))); }
   // 모서리에 엎드려 턱을 내밀고 내려다본다. 앞발 하나나 둘은 모서리 앞면을 짚는다
   *peek(at){ const g=this.g; if(this.patch.id!=='shelf'){ g.lookAt=null; g.lookK=2.5; g.lookT.p=-.42; g.lookT.y=rnd(-.4,.4); yield* this.wait(rnd(3,7)); return; }
+    if(this.g.folds) yield* this.clear(3.4); if(this.g.folds) return yield* this.gaze(); // 꼬리가 아직 벽에 걸쳐 있으면 다 내려온 뒤에
     const x=clamp(at??this.where[0]+rnd(-2,2),-10.5,1.5),z1=SHELF.z1,y=SHELF.y,want=rnd(-.42,.42); if(g.folds) yield* this.clear(4); g.folds=null; this.free=true;
     yield* this.walk(V(x,y,z1-3.6),{speed:4,stop:.9,max:9,look:false}); yield* this.face(V(g.chest().x,y,z1+9),.3,4); if(this.pend){ this.free=false; return; } g.lookAt=null; g.lookT.y=0; g.lookT.p=-.1;
     const c=g.p[12],f=g.toLocal(g.chest().add(V(0,0,5)),V()); g.rebase(Math.atan2(-(f.z-c.z),f.x-c.x)); const e=z1-g.frame.position.z; this.segs=['shelf','lip']; g.folds=[{e,a:-Math.PI/2}]; g.folds.low=.12; g.fback=false; g.perch=true;
@@ -137,7 +153,7 @@ export class Brain{
   // 산책 인사: 0 꼬리 인사, 1 눈 닦기, 2 기지개, 3 코 인사(핥기)
   greet(k){ const me=this,g=this.g; return this.run('greet',[function*(){ g.lookK=6; g.lookT.p=.4; yield* me.ease(.35,t=>g.lift=.2*smooth(t)); g.wag=.9; yield* me.wait(1.3); g.wag=0; yield* me.ease(.35,t=>g.lift=.2*(1-smooth(t))); },()=>me.lickEye(),()=>me.stretch(),function*(){ g.lookT.p=.05; yield* me.lick(3); }][k]()); }
   *meet(o){ const me=this; yield* this.walk(o,{speed:5,stop:6.2,max:9}); yield* this.face(o,.2,2); yield* this.wait(.2); yield* this.lick(3); this.g.wag=.7; yield* this.wait(1); this.g.wag=0; }
-  *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.18) return yield* this.jump('swing',-4,4.45); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; if(near.includes('glass')) near.push('glass'); yield* this.travel(pick(near),rnd(3,4.4)); yield* this.gaze(); }
+  *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.18) return yield* this.hurry('swing'); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; if(near.includes('glass')) near.push('glass'); yield* this.travel(pick(near),rnd(3,4.4)); yield* this.gaze(); }
   *rest(){ const g=this.g,day=this.calm>.5; g.lookAt=null; g.lookK=1.6; g.lookT.y=rnd(-.35,.35); g.lookT.p=rnd(-.12,.12); g.lookT.r=0; this.crouchT=.35; yield* this.wait(day?rnd(3,8):rnd(2,5)); this.crouchT=0; } // 배를 깔고 가만히
   *shuffle(){ const g=this.g,c=g.chest(),q=this.patch.b,[a,b]=this.where; yield* this.walk(toWorld(this.patch,clamp(a+rnd(-3,3),q[0],q[1]),clamp(b+rnd(-2,2),q[2],q[3])),{speed:rnd(2.2,3.2),stop:.7,max:5}); }
   *flee(){ const q=this.patch.b,g=this.g,[a]=this.where; yield* this.walk(toWorld(this.patch,a>(q[0]+q[1])/2?q[0]:q[1],rnd(q[2],q[3])),{speed:6.5,max:3,look:false}); }

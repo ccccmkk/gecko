@@ -128,6 +128,8 @@ export const LINK=[
   {a:'left',b:'floor',s:V(-W,8.5,.2),d:V(0,-1,0),f:[{e:V(-W,.1,0),a:1}],out:[-8,1.4]},
   {a:'left',b:'shelf',s:V(-W,26.5,-6),d:V(0,-1,0),f:[{e:V(-W,SHELF.y,0),a:1}],out:[-7,-6]},
   {a:'shelf',b:'left',s:V(-11.5,SHELF.y,-6),d:V(-1,0,0),f:[{e:V(-W,SHELF.y,0),a:1}],out:[1,-30]},
+  {a:'shelf',b:'back',s:V(-5,SHELF.y,-6.6),d:V(0,0,-1),f:[{e:V(0,0,-D),a:1}],out:[-3,-31]},
+  {a:'back',b:'shelf',s:V(-5,27,-D),d:V(0,-1,0),f:[{e:V(0,SHELF.y,0),a:1}],out:[-6,-6]},
   {a:'left',b:'back',s:V(-W,31,-3.5),d:V(0,0,-1),f:[{e:V(0,0,-D),a:1}],out:[-4,-31]},
   {a:'back',b:'left',s:V(-11.5,31,-D),d:V(-1,0,0),f:[{e:V(-W,0,0),a:1}],out:[-2.5,-30]},
   {a:'floor',b:'glass',s:V(-6.4,0,4),d:V(0,0,1),f:[{e:V(0,0,D+.2),a:1}],out:[5,-15]},
