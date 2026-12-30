@@ -31,18 +31,20 @@ export function bend(F,back,x,rho,out){
 const BO={x:0,y:0,a:0,b:0};
 
 export class Gecko{
-  constructor(d){
+  // tint: 색(모프). lod: 남의 개코는 가벼운 메시로 그린다
+  constructor(d,{lod=false}={}){
     const {m,tex,at}=d; this.m=m;
     this.frame=new T.Group(); this.rest=m.bones.map(b=>V(...b));
     this.bones=m.bones.map(b=>{ const o=new T.Bone(); o.position.set(...b); this.frame.add(o); return o; });
-    const geo=k=>{ const g=new T.BufferGeometry(),q=at(k+'p'),p=new Float32Array(q.length); for(let i=0;i<q.length;i++) p[i]=m.lo[i%3]+q[i]/65535*(m.hi[i%3]-m.lo[i%3]);
+    const geo=k=>{ if((d.geo??={})[k]) return d.geo[k]; const g=d.geo[k]=new T.BufferGeometry(),q=at(k+'p'),p=new Float32Array(q.length); for(let i=0;i<q.length;i++) p[i]=m.lo[i%3]+q[i]/65535*(m.hi[i%3]-m.lo[i%3]);
       g.setAttribute('position',new T.BufferAttribute(p,3)); g.setAttribute('normal',new T.BufferAttribute(at(k+'n'),3,true));
       g.setAttribute('skinIndex',new T.BufferAttribute(at(k+'i'),4)); g.setAttribute('skinWeight',new T.BufferAttribute(at(k+'w'),4,true)); g.setIndex(new T.BufferAttribute(at(k+'f'),1)); return g; };
     // 파이어업: 크레는 밤에 활발해지면 색이 진해진다. 사진의 낮/밤 색 차이를 셰이더로 재현
-    this.uni={fire:{value:0},wet:{value:0}};
-    const fire=mat=>{ mat.onBeforeCompile=s=>{ Object.assign(s.uniforms,{uFire:this.uni.fire,uWet:this.uni.wet});
-      s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uFire,uWet;')
+    this.uni={fire:{value:0},wet:{value:0},tint:{value:new T.Vector4(1,1,1,1)}};
+    const fire=mat=>{ mat.onBeforeCompile=s=>{ Object.assign(s.uniforms,{uFire:this.uni.fire,uWet:this.uni.wet,uTint:this.uni.tint});
+      s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uFire,uWet; uniform vec4 uTint;')
       .replace('#include <color_fragment>',`#include <color_fragment>
+        diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,uTint.w)*uTint.rgb;
         float L=dot(diffuseColor.rgb,vec3(.3,.59,.11));
         vec3 up=mix(vec3(L),diffuseColor.rgb,1.35)*mix(.42,1.02,smoothstep(.02,.34,L));
         diffuseColor.rgb=mix(diffuseColor.rgb,max(up,0.),uFire);`)
@@ -51,9 +53,10 @@ export class Gecko{
       .replace('#include <opaque_fragment>',`float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.);
         outgoingLight+=diffuseColor.rgb*vec3(1.,.62,.42)*(.05+.22*rim)*(.35+.65*dot(reflectedLight.indirectDiffuse,vec3(.6)));
         #include <opaque_fragment>`); }; return mat; };
-    const g=geo('m'); g.setAttribute('uv',new T.BufferAttribute(at('mu'),2,true));
-    const skin=fire(new T.MeshStandardMaterial({map:tex[0],normalMap:tex[1],normalScale:new T.Vector2(1,1),roughness:.62}));
-    const h=geo('s'),sc=at('sc'),cf=new Float32Array(sc.length); for(let i=0;i<sc.length;i++) cf[i]=Math.pow(sc[i]/255,2.2); h.setAttribute('color',new T.BufferAttribute(cf,3));
+    const srgb=(g,k)=>{ if(g.attributes.color) return; const q=at(k),f=new Float32Array(q.length); for(let i=0;i<q.length;i++) f[i]=Math.pow(q[i]/255,2.2); g.setAttribute('color',new T.BufferAttribute(f,3)); };
+    const g=geo(lod?'l':'m'); if(lod) srgb(g,'lc'); else if(!g.attributes.uv) g.setAttribute('uv',new T.BufferAttribute(at('mu'),2,true));
+    const skin=fire(lod?new T.MeshStandardMaterial({vertexColors:true,roughness:.62}):new T.MeshStandardMaterial({map:tex[0],normalMap:tex[1],normalScale:new T.Vector2(1,1),roughness:.62}));
+    const h=geo('s'); srgb(h,'sc');
     const spk=fire(new T.MeshStandardMaterial({vertexColors:true,roughness:.55}));
     this.skeleton=new T.Skeleton(this.bones,this.rest.map(p=>new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z)));
     for(const [a,b] of [[g,skin],[h,spk]]){ const o=new T.SkinnedMesh(a,b); o.frustumCulled=false; o.castShadow=o.receiveShadow=true; o.bind(this.skeleton,new T.Matrix4()); this.frame.add(o); if(a===g) this.body=o; }

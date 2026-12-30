@@ -1,7 +1,7 @@
 // 행동: 제너레이터 하나가 행동 하나. yield 할 때마다 한 프레임이 지나고 dt를 받는다
 import * as T from 'three';
 import {clamp,lerp,smooth,damp,wrap} from './gecko.js';
-import {PATCH,LINK,toWorld,toPatch,support,rockH,SOLID,DISH,FEED,SHELF,ROCK,SWING,W,D} from './world.js';
+import {PATCH,LINK,toWorld,toPatch,support,rockH,SOLID,DISH,FEED,SHELF,ROCK,SWING,PARK,W,D} from './world.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0];
 
 export class Brain{
@@ -17,6 +17,7 @@ export class Brain{
   // 물건 밖으로 밀어내기. w는 월드 좌표, r은 그 부위의 굵기. 밀었으면 true
   solve(w,r){ const id=this.patch.id; let hit=false; const circ=(x,z,R)=>{ const dx=w.x-x,dz=w.z-z,d=Math.hypot(dx,dz); if(d<R+r){ const k=(R+r)/(d||1); w.x=x+dx*k; w.z=z+dz*k+(d?0:R+r); hit=true; } };
     if(id==='back'){ if(w.x<SHELF.x1+.4+r&&w.y<SHELF.y+.15+r){ w.y=SHELF.y+.15+r; w.x+=.35; hit=true; } return hit; }
+    if(id==='park'){ for(const s of PARK.solid) circ(s.x,s.z,s.r); for(const s of PARK.geckos) if(s.g!==this.g) circ(s.x,s.z,.9); const d=Math.hypot(w.x,w.z),R=PARK.r-r; if(d>R){ w.x*=R/d; w.z*=R/d; hit=true; } return hit; }
     if(id==='swing'){ circ(SWING.x,SWING.z,.8); return hit; }
     if(id!=='rock'){ const lx=W-.1-r; if(Math.abs(w.x)>lx){ w.x=Math.sign(w.x)*lx; hit=true; } if(w.z<-D+.1+r){ w.z=-D+.1+r; hit=true; } if(w.z>D-.15-r){ w.z=D-.15-r; hit=true; } }
     if(id==='rock') circ(DISH.x,DISH.z,1.65); else if(id==='floor'){ for(const [x0,x1,z0,z1] of [[-4,-.6,-6.4,1.3],[6.3,10.1,-6.4,1.9]]){ const a=w.x-x0+r,b=x1+r-w.x,c=w.z-z0+r,d=z1+r-w.z; if(a>0&&b>0&&c>0&&d>0){ const m=Math.min(a,b,c,d); if(m===d) w.z+=d; else if(m===a) w.x-=a; else if(m===b) w.x+=b; else w.z-=c; hit=true; } } circ(FEED.x,FEED.z,3.25); circ(14.2,4,.9); }
@@ -39,7 +40,7 @@ export class Brain{
   // 바닥에서는 은신처 다리와 급수통을 비켜 간다. 주둥이, 머리, 가슴 순으로 밀어낸다
   avoid(dt){ const g=this.g,p=this._a??=V(),c=g.p[12]; const N=this.patch.n,m=this._m??=V(),e=this._e??=V(); for(const k of [0,1,2,3]){ k?(k===1?g.headPos(p):k===2?g.chest(p):g.frame.localToWorld(p.copy(g.p[9]).setY(.8))):g.mouthPos(p); m.set(0,0,0);
       if(this.patch.flat){ e.copy(p); if(this.solve(p,[.55,1.35,1.9,1.8][k])) m.subVectors(p,e).setY(0); p.copy(e); }
-      if(this.patch.id!=='floor') for(const s of SOLID){ e.subVectors(p,s.p); e.addScaledVector(N,-e.dot(N)*.6); const d=e.length(),R=s.r+(k===2?1.3:.7); if(d<R) m.addScaledVector(e,(R-d)/(d||1)); }
+      if(this.patch.id!=='floor'&&this.patch.id!=='park') for(const s of SOLID){ e.subVectors(p,s.p); e.addScaledVector(N,-e.dot(N)*.6); const d=e.length(),R=s.r+(k===2?1.3:.7); if(d<R) m.addScaledVector(e,(R-d)/(d||1)); }
       if(m.lengthSq()>1e-6){ m.addScaledVector(N,-m.dot(N)).clampLength(0,1.5); p.set(c.x,0,c.z); g.frame.localToWorld(p); p.addScaledVector(m,1-Math.exp(-14*dt)); g.frame.worldToLocal(p); c.x=p.x; c.z=p.z; } } }
   // 펼친 x가 어느 면에 속하는지
   seg(x){ const g=this.g; if(!g.folds||!this.segs) return this.patch; let i=0; for(const f of g.folds) if(x>f.e) i++; return PATCH[this.segs[i]]; }
@@ -100,12 +101,17 @@ export class Brain{
   *tailwag(){ this.g.wag=.8; yield* this.wait(rnd(.8,1.6)); this.g.wag=0; }
   *hop(){ // 점프는 드물다: 가까운 납작한 자리로만, 겁먹었을 때나 밤에 아주 가끔
     const o={rock:['floor'],floor:['rock'],shelf:['rock'],back:['shelf'],left:['shelf'],glass:['floor'],swing:['shelf','rock']}[this.patch.id],id=pick(o),q=PATCH[id].b; yield* this.jump(id,rnd(q[0],q[1]),rnd(q[2],q[3])); }
+  *stroll(){ const c=this.g.chest(),q=this.patch.b,a=rnd(0,6.28),d=rnd(6,15); yield* this.walk(V(clamp(c.x+Math.cos(a)*d,q[0],q[1]),0,clamp(c.z+Math.sin(a)*d,q[2],q[3])),{speed:rnd(2.4,3.8)}); }
+  // 산책 인사: 0 꼬리 인사, 1 눈 닦기, 2 기지개, 3 코 인사(핥기)
+  greet(k){ const me=this,g=this.g; return this.run('greet',[function*(){ g.lookK=6; g.lookT.p=.4; yield* me.ease(.35,t=>g.lift=.2*smooth(t)); g.wag=.9; yield* me.wait(1.3); g.wag=0; yield* me.ease(.35,t=>g.lift=.2*(1-smooth(t))); },()=>me.lickEye(),()=>me.stretch(),function*(){ g.lookT.p=.05; yield* me.lick(3); }][k]()); }
+  *meet(o){ const me=this; yield* this.walk(o,{speed:5,stop:6.2,max:9}); yield* this.face(o,.2,2); yield* this.wait(.2); yield* this.lick(3); this.g.wag=.7; yield* this.wait(1); this.g.wag=0; }
   *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.18) return yield* this.jump('swing',-4,4.45); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; yield* this.travel(pick(near),rnd(2.2,3.4)); yield* this.gaze(); }
   *rest(){ const g=this.g,day=this.calm>.5; g.lookAt=null; g.lookK=1.6; g.lookT.y=rnd(-.35,.35); g.lookT.p=rnd(-.12,.12); g.lookT.r=0; this.crouchT=.35; yield* this.wait(day?rnd(3,8):rnd(2,5)); this.crouchT=0; } // 배를 깔고 가만히
   *shuffle(){ const g=this.g,c=g.chest(),q=this.patch.b,[a,b]=this.where; yield* this.walk(toWorld(this.patch,clamp(a+rnd(-3,3),q[0],q[1]),clamp(b+rnd(-2,2),q[2],q[3])),{speed:rnd(1.4,2.2),stop:.7,max:5}); }
   *flee(){ const q=this.patch.b,g=this.g,[a]=this.where; yield* this.walk(toWorld(this.patch,a>(q[0]+q[1])/2?q[0]:q[1],rnd(q[2],q[3])),{speed:6.5,max:3,look:false}); }
   // 낮에는 쉬엄쉬엄, 밤에는 더 부지런히 돌아다닌다
-  choose(){ const n=1-this.calm,night=n>.5,o=night?[['rest',1],['gaze',2],['lickEye',1],['shuffle',2],['wander',2.8],['peek',this.patch.flat&&this.patch.id!=='floor'?1:0],['stretch',.4],['tailwag',.5],['roam',3],['hop',.06]]
+  choose(){ if(this.patch.id==='park'){ const o=[['gaze',2],['lickEye',.8],['stroll',2.6],['tailwag',.5],['stretch',.4],['rest',.8]]; let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); return; }
+    const n=1-this.calm,night=n>.5,o=night?[['rest',1],['gaze',2],['lickEye',1],['shuffle',2],['wander',2.8],['peek',this.patch.flat&&this.patch.id!=='floor'?1:0],['stretch',.4],['tailwag',.5],['roam',3],['hop',.06]]
       :[['rest',1.8],['gaze',2],['lickEye',1],['shuffle',2],['wander',2.2],['peek',this.patch.flat&&this.patch.id!=='floor'?1:0],['stretch',.4],['roam',1.7]];
     if(this.bugs.length&&this.fx.hungry()) return this.hunt(); let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); }
   // 부르면 온다

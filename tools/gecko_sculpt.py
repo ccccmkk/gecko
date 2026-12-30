@@ -255,6 +255,9 @@ def geo(k,p,nn,i,w,f):
     put(k+'p',((p-lo_)/(hi_-lo_)*65535).round().astype(np.uint16)); put(k+'n',(nn*127).round().astype(np.int8)); put(k+'i',i.astype(np.uint8))
     q=(w*255).round().astype(int); q[:,0]+=255-q.sum(1); put(k+'w',q.astype(np.uint8)); put(k+'f',f.reshape(-1).astype(np.uint16 if len(p)<65536 else np.uint32))
 geo('m',pos,nor,bi,bw,fi); put('mu',(uv*65535).round().astype(np.uint16)); geo('s',SV,SN,SI,SW,SF); put('sc',(SC*255).astype(np.uint8))
+# ---------- 산책에서 만나는 다른 개코: 삼각형 1/5, 색은 꼭짓점에 굽는다 ----------
+lv,lf=fast_simplification.simplify(m.vertices.astype(f32),m.faces.astype(np.int32),target_count=11000,agg=3); li,lw=weights(lv); lt=cKDTree(Q[::3]); _,ii=lt.query(lv,k=6); lc=col[::3][ii].mean(1)
+geo('l',lv,normal(lv),li,lw,lf); put('lc',(np.clip(lc,0,1)*255).astype(np.uint8)); print('lod',len(lv),len(lf))
 # ---------- 은신처 바위 ----------
 g=np.meshgrid(np.arange(-8,8,.14,f32),np.arange(-6.4,1,.14,f32),np.arange(-5.6,5.6,.14,f32),indexing='ij'); X,Y,Z=g; q=np.stack(g,-1).reshape(-1,3)
 w=((fbm(q,.32,4,20)-.5)*1.7+(fbm(q,1.3,3,21)-.5)*.35).reshape(X.shape)

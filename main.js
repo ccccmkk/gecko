@@ -1,21 +1,24 @@
 import * as T from 'three';
 import {OrbitControls} from './OrbitControls.js';
 import {loadGecko,Gecko,clamp,lerp,damp,smooth} from './gecko.js';
-import {buildWorld,support,PATCH,toWorld,toPatch,W,D,H} from './world.js';
+import {buildWorld,support,PARK,parkH,PATCH,toWorld,toPatch,W,D,H} from './world.js';
 import {Brain} from './brain.js';
 import * as CL from './cloud.js';
+import * as WR from './wear.js';
+import * as NET from './net.js';
+import {buildPark,Guest} from './park.js';
 const $=i=>document.getElementById(i),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),HR=36e5,DAY=864e5;
 // ---------- 저장 ----------
-const KEY='kcm_gecko',S={name:'',born:Date.now(),t:Date.now(),food:62,water:58,bond:8,g:38,ate:0,bugs:0,days:[],poop:[],due:0,wetT:0,dot:false,snd:true,lamp:'auto',clean:0,goals:[],code:'',rev:0};
+const KEY='kcm_gecko',S={name:'',born:Date.now(),t:Date.now(),food:62,water:58,bond:8,g:38,ate:0,bugs:0,days:[],poop:[],due:0,wetT:0,dot:false,snd:true,lamp:'auto',clean:0,goals:[],own:[],wear:{hat:'',neck:'',morph:''},code:'',rev:0};
 try{ Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{}); }catch(e){}
 const save=quiet=>{ S.t=Date.now(); if(!quiet) later(); try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} };
 // ---------- 서버: 이 기기 설정(소리, 도트)은 빼고 개코만 올린다 ----------
-const SHARE=['name','born','t','food','water','bond','g','ate','bugs','days','poop','due','wetT','clean','goals']; let syncing=false,dirty=false,link='';
+const SHARE=['name','born','t','food','water','bond','g','ate','bugs','days','poop','due','wetT','clean','goals','own','wear']; let syncing=false,dirty=false,link='';
 const pack=()=>Object.fromEntries(SHARE.map(k=>[k,S[k]]));
 const num=(v,a,b,d)=>Number.isFinite(+v)?Math.min(b,Math.max(a,+v)):d;
 function adopt(d,rev){ // 서버에서 온 값은 형태를 확인하고 받는다
   const n=Date.now(); S.name=String(d.name||'').slice(0,10); S.born=num(d.born,0,n,n); S.t=num(d.t,0,n,n); for(const k of ['food','water','bond']) S[k]=num(d[k],0,100,50); S.g=num(d.g,20,55,38); for(const k of ['ate','bugs','clean']) S[k]=num(d[k],0,1e7,0); S.due=num(d.due,0,n+DAY*3,0); S.wetT=num(d.wetT,0,n,0);
-  S.days=(Array.isArray(d.days)?d.days:[]).map(String).slice(-30); S.goals=(Array.isArray(d.goals)?d.goals:[]).map(String).slice(0,40); S.poop=(Array.isArray(d.poop)?d.poop:[]).slice(0,3).filter(q=>Array.isArray(q)&&q.length===3&&q.every(Number.isFinite)); S.rev=rev; live(n-S.t); visit(); drawPoop(); hud(); save(true); }
+  S.days=(Array.isArray(d.days)?d.days:[]).map(String).slice(-30); S.goals=(Array.isArray(d.goals)?d.goals:[]).map(String).slice(0,40); S.poop=(Array.isArray(d.poop)?d.poop:[]).slice(0,3).filter(q=>Array.isArray(q)&&q.length===3&&q.every(Number.isFinite)); S.own=(Array.isArray(d.own)?d.own:[]).filter(k=>[...WR.HATS,...WR.NECKS].some(q=>q[0]&&q[0]===k)); S.wear=WR.safe(d.wear); for(const k of ['hat','neck']) if(S.wear[k]&&!has(S.wear[k])) S.wear[k]=''; dress(); S.rev=rev; live(n-S.t); visit(); drawPoop(); hud(); save(true); }
 async function sync(){ if(syncing||!S.name||window.GK_TEST) return; if(!S.code) S.code=CL.newCode(); syncing=true; dirty=false;
   try{ S.t=Date.now(); const r=await CL.save(S.code,pack(),S.rev); if(r.ok) S.rev=r.rev; else if(r.why==='newer'){ adopt(r.data,r.rev); toast('다른 기기에서 돌본 기록을 받아 왔어'); } link=r.ok||r.why==='newer'?'ok':'no'; }catch(e){ link='no'; dirty=true; } syncing=false; save(true); bookLine(); }
 let sT; const later=()=>{ dirty=true; clearTimeout(sT); sT=setTimeout(sync,2500); };
@@ -24,7 +27,7 @@ const visit=()=>{ if(!S.days.includes(today())){ S.days.push(today()); S.days=S.
 const today=()=>{ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); };
 function live(ms){ const h=ms/HR; S.food=clamp(S.food-h*2.2,0,100); S.water=clamp(S.water-h*3,0,100); if(S.due&&Date.now()>S.due&&S.poop.length<3){ S.due=0; S.poop.push([Math.random()*18-8,4+Math.random()*4.5,Math.random()*6]); drawPoop(); } }
 // 도전과제: 유니코인은 포털 공용 지갑으로 간다
-const GOAL=[['name','이름 지어 주기',5],['cgd','슈퍼푸드 먹이기',5],['cricket1','첫 사냥 성공',5],['mist','분무하고 물 마시게 하기',5],['pet','쓰다듬기 허락받기',5],['eyelick','눈 핥는 순간 보기',5],['belly','앞유리에 붙은 배 보기',10],['clean5','똥 다섯 번 치우기',10],['cricket10','귀뚜라미 열 마리 사냥',15],['day3','사흘 돌보기',15],['bond','친밀도 100 채우기',30]];
+const GOAL=[['name','이름 지어 주기',5],['cgd','슈퍼푸드 먹이기',5],['cricket1','첫 사냥 성공',5],['mist','분무하고 물 마시게 하기',5],['pet','쓰다듬기 허락받기',5],['eyelick','눈 핥는 순간 보기',5],['belly','앞유리에 붙은 배 보기',10],['clean5','똥 다섯 번 치우기',10],['cricket10','귀뚜라미 열 마리 사냥',15],['day3','사흘 돌보기',15],['bond','친밀도 100 채우기',30],['hat','모자 씌워 주기',5],['walk','첫 산책 나가기',10],['meet','산책에서 다른 개코 만나기',20]];
 function goal(id){ const g=GOAL.find(q=>q[0]===id); if(!g||S.goals.includes(id)) return; S.goals.push(id); later(); if(UNI.earn('gecko',id,g[1],g[2])){ toast(`${g[1]} · 유니코인 +${g[2]}`,1); sound('coin'); hud(); } }
 // ---------- 소리(파일 없이 합성) ----------
 let ac; const wake=()=>{ if(!ac) try{ ac=new (window.AudioContext||webkitAudioContext)(); }catch(e){} ac?.state==='suspended'&&ac.resume(); };
@@ -45,13 +48,19 @@ dot:'kkkkkkkkkkk.|kyyyoookgggk|kyyyoookgggk|kyyyoookgggk|kpppbbbkyyyk|kpppbbbkyy
 cam:'............|...kkkk.....|kkkssssskkk.|ksssssssssk.|ksskkkkksyk.|kskbbbBksssk|kskbwbBksssk|kskbbBBksssk|ksskkkkkssk.|kSSSSSSSSSk.|kkkkkkkkkkk.|............',
 on:'.....k......|....kwk..k..|...kwwk...k.|kkkwwwk.k..k|kwwwwwk..k.k|kwwwwwk..k.k|kwwwwwk..k.k|kkkwwwk.k..k|...kwwk...k.|....kwk..k..|.....k......|............',
 off:'.....k......|....kwk.....|...kwwk.....|kkkwwwk.r.r.|kwwwwwk..r..|kwwwwwk.r.r.|kwwwwwk.....|kkkwwwk.....|...kwwk.....|....kwk.....|.....k......|............',
+hat:'............|....kkkk....|...kyyyyk...|..kyyyyyyk..|..kyyyyyyk..|..krrrrrrk..|.kkrrrrrrkk.|kyyyyyyyyyyk|kooyyyyyyook|.kkoooooookk|...kkkkkkk..|............',
+out:'.....kk.....|....kggk....|...kgggGk...|..kggggGGk..|..kgggGGGk..|...kgGGGk...|....kkkk....|.....nn.....|.kk..nn..kk.|kggk.nn.kGGk|kgGkknnkkGGk|.kkkkkkkkkk.',
+home:'.....kk.....|....krrk....|...krrrrk...|..krrrrrrk..|.krrrrrrrrk.|kkkkkkkkkkkk|.kttttttttk.|.ktkkttbbtk.|.ktnkttbbtk.|.ktnkttttok.|.kkkkkkkkkk.|............',
+wave:'..........k.|.........kok|........kok.|.......kok..|......kook..|kkk..kook...|koookkook...|kooooook....|.kkooook....|...kkkk.....|............|............',
+lick:'............|..kkkkkkk...|.koooooook..|koowwoooook.|kowkkwoooook|koowwooookk.|kooooookk...|.kkkkkkppk..|......kpppk.|.......kppk.|........kk..|............',
+call:'.kkkkkkkkkk.|kwwwwwwwwwwk|kwwwwwwwwwwk|kwbbwwwwbbwk|kwwbbwwbbwwk|kwwwbbbbwwwk|kwwwwbbwwwwk|kwwwwwwwwwwk|kwwwwwwwwwwk|.kkkkkkkkkk.|............|............',
 uni:'...kkkkkk...|..kyyyyyyk..|.kywwyyyyok.|kywyyooyyyok|kywyoyyoyyok|kyyyoyyoyyok|kyyyoyyoyyok|kyyyoooyyyok|kyyyyyyyyook|.kyyyyyyook.|..kooooook..|...kkkkkk...'};
 const icon=(id,el)=>{ const c=document.createElement('canvas'); c.width=c.height=12; const g=c.getContext('2d'); ICON[id].split('|').forEach((r,y)=>[...r].forEach((k,x)=>{ if(PAL[k]){ g.fillStyle=PAL[k]; g.fillRect(x,y,1,1); } })); el.querySelector('i').replaceChildren(c); };
-for(const [b,i] of [['b-food','food'],['b-bug','bug'],['b-mist','mist'],['b-pet','pet'],['b-cam','cam'],['b-dot','dot'],['b-uni','uni']]) icon(i,$(b));
+for(const [b,i] of [['b-food','food'],['b-bug','bug'],['b-mist','mist'],['b-pet','pet'],['b-cam','cam'],['b-dot','dot'],['b-uni','uni'],['b-wear','hat'],['b-out','out'],['w-wave','wave'],['w-lick','lick'],['w-call','call'],['w-home','home']]) icon(i,$(b));
 let tt; function toast(s,gold){ const e=$('toast'); e.textContent=s; e.className=gold?'px gold':'px'; e.hidden=false; clearTimeout(tt); tt=setTimeout(()=>e.hidden=true,gold?3200:2200); }
 // 고스트 바: 줄어든 만큼 흐린 막대가 늦게 따라온다
 const BAR=[['food','밥','#ff9c4a'],['water','물','#7fdcff'],['bond','친밀','#ff8fa6']]; $('bars').innerHTML=BAR.map(([k,n,c])=>`<div><b>${n}</b><span class="bar" role="meter" aria-label="${n}" id="m-${k}"><s></s><u style="background:${c}"></u></span></div>`).join('');
-function mood(){ if(B?.kind==='hunt') return '사냥 중'; if(B?.kind==='eat') return '냠냠'; if(B?.kind==='drink') return '물 마시는 중'; if(B?.kind==='lickEye') return '눈 닦는 중'; if(B?.kind==='pet') return '기분 좋아'; if(S.food<25) return '배고파'; if(S.water<25) return '목말라'; if(S.poop.length) return '치워 줘'; return night>.5?'밤이라 신났어':B&&!B.patch.flat?'벽에 붙어 있어':'느긋해'; }
+function mood(){ if(park.on){ const n=guests.size; return NET.net.ready?n?`${n+1}마리가 산책 중`:'혼자 산책 중':'풀숲에 연결하는 중'; } if(B?.kind==='hunt') return '사냥 중'; if(B?.kind==='eat') return '냠냠'; if(B?.kind==='drink') return '물 마시는 중'; if(B?.kind==='lickEye') return '눈 닦는 중'; if(B?.kind==='pet') return '기분 좋아'; if(S.food<25) return '배고파'; if(S.water<25) return '목말라'; if(S.poop.length) return '치워 줘'; return night>.5?'밤이라 신났어':B&&!B.patch.flat?'벽에 붙어 있어':'느긋해'; }
 function hud(){ $('nm').textContent=S.name||'이름 없음'; $('sub').textContent=`${Math.floor((Date.now()-S.born)/DAY)+1}일째 · ${S.g.toFixed(1)}g · ${mood()}`; for(const [k] of BAR){ const v=S[k],m=$('m-'+k); m.setAttribute('aria-valuenow',Math.round(v)); m.classList.toggle('low',k!=='bond'&&v<25); m.children[0].style.width=m.children[1].style.width=v+'%'; }
   $('uni-n').textContent=UNI.balance; icon(night>.5?'moon':'lamp',$('b-lamp')); icon(S.snd?'on':'off',$('b-snd')); $('b-dot').setAttribute('aria-pressed',S.dot); $('b-snd').setAttribute('aria-pressed',S.snd); }
 // ---------- 장면 ----------
@@ -107,7 +116,7 @@ const fx={sound,hungry,shy:()=>clamp(.42-S.bond/110,0,.4),
   fullUp(){ toast(`${S.name}는 배불러서 맛만 봤어`); },
   drank(){ up('water',38); up('bond',1); goal('mist'); }, petted(ok){ if(ok){ if(Date.now()-(fx.last||0)>8000) up('bond',1.5); fx.last=Date.now(); goal('pet'); navigator.vibrate?.(12); } else { sound('squeak'); toast('놀라서 도망갔어. 먹이를 주면 친해져'); } },
   landed(){}, did(k){ if(k==='eyelick'&&aim.distanceTo(cam.position)<60) goal('eyelick'); } };
-const act=f=>()=>{ wake(); sound('tap'); if(!G) return; if(B.busy) return setTimeout(f,700); f(); };
+const act=f=>()=>{ wake(); sound('tap'); if(!G||park.busy) return; if(B.busy) return setTimeout(f,700); f(); };
 // 숟가락 주기: 개코 앞에 내밀고, 손가락으로 끌어 옮길 수 있다
 const SP={p:V(),to:V(),k:0,on:false,show(){ const P=B.patch,b=P.b,[a,c]=toPatch(P,G.mouthPos()),f=G.mouthPos().sub(G.chest()); f.addScaledVector(P.n,-f.dot(P.n)).normalize(); const d=G.mouthPos().addScaledVector(f,3.6); this.fit(d); this.p.copy(this.to).add(V(0,5,9)); this.on=true; WD.glass.visible=false; level(1); toast('숟가락을 끌어서 움직여 봐'); },
   fit(w){ const P=B.patch,b=P.b; let [a,c]=toPatch(P,w); a=clamp(a,Math.max(b[0]-4.5,-W+2),P.id==='rock'?9.2:Math.min(b[1]+4.5,W-5)); if(P.id==='rock') c=clamp(c,-5,2.5); c=clamp(c,b[2]-(P.id==='rock'?0:3),b[3]+4); if(P.id==='floor') c=Math.max(c,3.6); toWorld(P,a,c,this.to); this.to.addScaledVector(P.n,Math.max(0,Math.min(1.2,supportAt(P,a,c)))+.95); },
@@ -122,7 +131,7 @@ $('b-pet').onclick=act(()=>{ if(B.kind!=='eat'&&B.kind!=='hunt') B.pet(); });
 $('b-lamp').onclick=act(()=>{ S.lamp=nightT?'day':'night'; light(); toast(nightT?'불을 껐어. 밤엔 색이 진해져':'불을 켰어'); save(); });
 $('b-dot').onclick=act(()=>{ S.dot=!S.dot; size(); hud(); save(); toast(S.dot?'3D 도트 모드':'실사 모드'); });
 $('b-snd').onclick=()=>{ S.snd=!S.snd; wake(); hud(); save(); sound('tap'); };
-$('b-cam').onclick=act(()=>{ view=(view+1)%3; busyCam=1.6; toast(['전신 보기','얼굴 보기','사육장 전체'][view]); });
+$('b-cam').onclick=act(()=>{ view=(view+1)%3; busyCam=1.6; toast(['전신 보기','얼굴 보기',park.on?'멀리 보기':'사육장 전체'][view]); });
 const light=()=>{ const h=new Date().getHours(); nightT=S.lamp==='auto'?(h>=20||h<7?1:0):S.lamp==='night'?1:0; };
 // 이름
 const dlg=$('dlg'); const askName=()=>{ $('name').value=S.name; $('mine').hidden=!S.name; $('dt').textContent=S.name?'내 개코':'이름을 지어 줘'; $('dx').hidden=!S.name; $('cf').hidden=true; $('bf').hidden=false; $('berr').textContent=''; $('bcode').value=''; bookLine(); dlg.showModal(); if(S.name) $('name').select(); }; $('b-name').onclick=askName; $('dx').onclick=()=>dlg.close(); $('copy').onclick=async()=>{ if(!S.code) return; try{ await navigator.clipboard.writeText(CL.pretty(S.code)); $('copy').textContent='복사했어'; }catch(e){ const r=document.createRange(); r.selectNodeContents($('code')); getSelection().removeAllRanges(); getSelection().addRange(r); $('copy').textContent='길게 눌러 복사해 줘'; } setTimeout(()=>$('copy').textContent='복사',2200); };
@@ -131,7 +140,7 @@ let found=null; $('bf').onsubmit=async e=>{ e.preventDefault(); const c=CL.clean
 async function bring(){ const {c,r}=found; if(S.name&&S.code){ await sync(); if(link==='no'){ $('cf').hidden=true; $('bf').hidden=false; return $('berr').textContent=`${S.name}를 서버에 못 올려서 멈췄어. 인터넷을 확인하고 다시 해 줘`; } } S.code=c; link='ok'; adopt(r.data,r.rev); dlg.close(); later(); toast(`${S.name}가 집에 왔어`,1); }
 $('cy').onclick=bring; $('cn').onclick=()=>{ $('cf').hidden=true; $('bf').hidden=false; };
 dlg.oncancel=e=>{ if(!S.name) e.preventDefault(); };
-$('nform').onsubmit=e=>{ e.preventDefault(); wake(); const n=$('name').value.trim().slice(0,10); if(!n){ $('name').focus(); return; } const first=!S.name; S.name=n; if(first){ S.born=Date.now(); goal('name'); up('bond',3); setTimeout(()=>toast('바닥이나 바위를 톡 치면 불러올 수 있어'),3400); } dlg.close(); hud(); save(); };
+$('nform').onsubmit=e=>{ e.preventDefault(); wake(); const n=$('name').value.trim().slice(0,10); if(!n){ $('name').focus(); return; } const first=!S.name; S.name=n; if(first&&location.hash==='#walk') setTimeout(goOut,900); if(first){ S.born=Date.now(); goal('name'); up('bond',3); setTimeout(()=>toast('바닥이나 바위를 톡 치면 불러올 수 있어'),3400); } dlg.close(); hud(); save(); };
 $('b-uni').onclick=()=>{ $('goals').innerHTML=GOAL.map(([k,n,c])=>`<li class="${S.goals.includes(k)?'done':''}"><span>${n}</span><b>${S.goals.includes(k)?'받음':'+'+c}</b></li>`).join(''); $('book').showModal(); }; $('book').onclick=e=>{ if(e.target===$('book')||e.target.closest('button')) $('book').close(); };
 // 톡 누르기: 개코면 쓰다듬기, 똥이면 청소, 그 밖엔 부르기
 const ray=new T.Raycaster(); let dn=null; const pick=e=>ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
@@ -139,16 +148,48 @@ cv.addEventListener('pointerdown',e=>{ if(!SP.on) return; pick(e); if(ray.ray.di
 addEventListener('pointermove',e=>{ if(!drag) return; pick(e); const h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(B.patch.n,SP.to),V()); if(h) SP.fit(h); }); for(const k of ['pointerup','pointercancel']) addEventListener(k,()=>{ if(drag){ drag=false; } oc.enabled=true; dn=drag?null:dn; });
 cv.addEventListener('pointerdown',e=>{ wake(); feedCam=0; dn=dn?null:{x:e.clientX,y:e.clientY,t:performance.now()}; busyCam=0; }); cv.addEventListener('pointercancel',()=>dn=null);
 cv.addEventListener('pointerup',e=>{ const d=dn; dn=null; if(!d||!G||Math.hypot(e.clientX-d.x,e.clientY-d.y)>9||performance.now()-d.t>450) return; ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),cam);
-  const pp=poopG.children.find(g=>ray.ray.distanceToPoint(g.position)<1.1); if(pp){ S.poop.splice(pp.userData.i,1); S.clean=(S.clean||0)+1; drawPoop(); up('bond',2); toast('깨끗해졌어'); sound('tap'); if(S.clean>=5) goal('clean5'); return; }
+  const pp=!park.on&&poopG.children.find(g=>ray.ray.distanceToPoint(g.position)<1.1); if(pp){ S.poop.splice(pp.userData.i,1); S.clean=(S.clean||0)+1; drawPoop(); up('bond',2); toast('깨끗해졌어'); sound('tap'); if(S.clean>=5) goal('clean5'); return; }
   const w=V(); if(G.p.some((k,i)=>ray.ray.distanceToPoint(G.bones[i].getWorldPosition(w))<(i>7?1.35:.7))){ if(B.kind!=='eat'&&B.kind!=='hunt'&&B.kind!=='pet') B.pet(); return; }
-  let best=null; for(const k in PATCH){ if(k==='glass'||k==='face') continue; const p=PATCH[k],h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(p.n,p.o),V()); if(!h) continue; const [a,b]=toPatch(p,h),f=p.foot||(k==='swing'?[-10.4,2.4,-4.4,8.4]:k==='floor'?[-W,W,-D,D]:[-W,W,-H,0]); if(a<f[0]||a>f[1]||b<f[2]||b>f[3]) continue; const t=h.distanceTo(cam.position); if(!best||t<best.t) best={t,k,a,b,h}; }
+  if(park.on) return tapPark();
+  let best=null; for(const k in PATCH){ if(k==='glass'||k==='face'||k==='park') continue; const p=PATCH[k],h=ray.ray.intersectPlane(new T.Plane().setFromNormalAndCoplanarPoint(p.n,p.o),V()); if(!h) continue; const [a,b]=toPatch(p,h),f=p.foot||(k==='swing'?[-10.4,2.4,-4.4,8.4]:k==='floor'?[-W,W,-D,D]:[-W,W,-H,0]); if(a<f[0]||a>f[1]||b<f[2]||b>f[3]) continue; const t=h.distanceTo(cam.position); if(!best||t<best.t) best={t,k,a,b,h}; }
   if(best&&B.kind!=='eat'&&B.kind!=='hunt'){ ring(best.h,PATCH[best.k].n); B.come(best.k,best.a,best.b); } });
-const rg=new T.Mesh(new T.RingGeometry(.8,1,40),new T.MeshBasicMaterial({color:0xffd93c,transparent:true,depthWrite:false})); rg.visible=false; scene.add(rg); let rgT=0; const ring=(p,n)=>{ rg.position.copy(p).addScaledVector(n,.12); rg.quaternion.setFromUnitVectors(V(0,0,1),n); rgT=1; };
+const rg=new T.Mesh(new T.RingGeometry(.8,1,40),new T.MeshBasicMaterial({color:0xffd93c,transparent:true,depthWrite:false})); rg.visible=false; scene.add(rg); rg.renderOrder=9; let rgT=0; const ring=(p,n)=>{ rg.position.copy(p).addScaledVector(n,.12); rg.quaternion.setFromUnitVectors(V(0,0,1),n); rgT=1; };
+// ---------- 옷장 ----------
+const has=id=>S.own.includes(id)||[...WR.HATS,...WR.NECKS].some(q=>q[0]===id&&!q[2]); const dress=w=>{ if(G) WR.dress(G,w||S.wear); if(!w&&park.on) NET.update({...S.wear}); };
+let tab='hat',tryOn=null; const shots={};
+function thumb(id){ if(shots[id]) return shots[id]; const n=96,s=new T.Scene(),o=WR.make(id),b=new T.Box3().setFromObject(o),c=b.getCenter(V()),r=b.getSize(V()).length()/2,k=new T.PerspectiveCamera(24,1,.1,50); s.environment=scene.environment; s.add(o); const l=new T.DirectionalLight(0xffffff,2.4); l.position.set(3,6,-4); s.add(l); k.position.copy(c).add(V(1,.55,-1.1).normalize().multiplyScalar(r/Math.sin(.2))); k.lookAt(c); const t=new T.WebGLRenderTarget(n,n,{samples:4}),px=new Uint8Array(n*n*4),old=[R.getRenderTarget(),R.shadowMap.enabled]; R.shadowMap.enabled=false; R.setRenderTarget(t); R.setClearColor(0,0); R.clear(); R.render(s,k); R.readRenderTargetPixels(t,0,0,n,n,px); R.setRenderTarget(old[0]); R.shadowMap.enabled=old[1]; t.dispose(); o.traverse(m=>m.geometry?.dispose());
+  const cv2=document.createElement('canvas'); cv2.width=cv2.height=n; const g=cv2.getContext('2d'),im=g.createImageData(n,n); for(let y=0;y<n;y++) for(let x=0;x<n;x++){ const a=((n-1-y)*n+x)*4,d=(y*n+x)*4; for(let q=0;q<3;q++) im.data[d+q]=Math.min(255,Math.pow(px[a+q]/255,1/2.2)*255); im.data[d+3]=px[a+3]; } g.putImageData(im,0,0); return shots[id]=cv2; }
+function shelf(){ for(const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-pressed',b.dataset.t===tab); const L=tab==='hat'?WR.HATS:tab==='neck'?WR.NECKS:WR.MORPHS,cur=tryOn&&tryOn[0]===tab?tryOn[1]:S.wear[tab];
+  $('racks').replaceChildren(...L.map(q=>{ const b=document.createElement('button'),i=document.createElement('i'),n=document.createElement('span'); b.className='px'; b.type='button'; b.setAttribute('aria-pressed',q[0]===cur); if(tab==='morph'){ const [r,g,k,sat]=q[2],base=[198,146,88],l=base[0]*.3+base[1]*.59+base[2]*.11,c=base.map((v,j)=>Math.min(255,(l+(v-l)*sat)*[r,g,k][j])|0); i.style.background=`rgb(${c})`; i.className='sw'; } else if(q[0]) i.append(thumb(q[0])); n.textContent=q[1]; b.append(i,n); if(tab!=='morph'&&q[0]){ const p=document.createElement('small'); p.textContent=has(q[0])?(S.wear[tab]===q[0]?'입는 중':'내 것'):`${q[2]}코인`; b.append(p); } b.onclick=()=>choose(q); return b; }));
+  const it=tryOn&&L.find(q=>q[0]===tryOn[1]); $('buy').hidden=!it; if(it) $('buy').textContent=UNI.balance>=it[2]?`${it[1]} ${it[2]}코인에 사기`:`유니코인이 ${it[2]-UNI.balance} 모자라`; $('buy').disabled=!!it&&UNI.balance<it[2]; }
+function choose(q){ sound('tap'); if(tab==='morph'||has(q[0])||!q[0]){ tryOn=null; S.wear={...S.wear,[tab]:q[0]}; dress(); save(); if(tab==='hat'&&q[0]) goal('hat'); } else { tryOn=[tab,q[0]]; dress({...S.wear,[tab]:q[0]}); } shelf(); }
+$('buy').onclick=()=>{ if(!tryOn) return; const [k,id]=tryOn,it=(k==='hat'?WR.HATS:WR.NECKS).find(q=>q[0]===id); if(has(id)||!UNI.spend('gecko',it[2])) return shelf(); S.own.push(id); S.wear={...S.wear,[k]:id}; tryOn=null; dress(); sound('coin'); toast(`${it[1]}, 잘 어울려`,1); if(k==='hat') goal('hat'); save(); hud(); shelf(); };
+const closet=on=>{ $('wear').hidden=!on; document.body.classList.toggle('dress',on); tryOn=null; dress(); if(on){ shelf(); view=1; } else view=0; busyCam=1.8; };
+$('b-wear').onclick=act(()=>closet($('wear').hidden)); $('wx').onclick=()=>closet(false); $('tabs').onclick=e=>{ const b=e.target.closest('[data-t]'); if(!b) return; tab=b.dataset.t; tryOn=null; dress(); shelf(); };
+// ---------- 산책 ----------
+const park={on:false,busy:false,w:null},guests=new Map(); let bondT=0; const LIM={};
+async function goOut(){ if(park.on||park.busy||!S.name) return; if(B.busy) return setTimeout(goOut,500); if(B.kind==='eat') return toast('밥 먹고 나가자'); park.busy=true; closet(false); toast('나갈 준비 중');
+  await new Promise(r=>setTimeout(r,60)); try{ if(!park.w){ park.w=buildPark(scene.environment,WD.eyeOn); await R.compileAsync(park.w.scene,cam); } }catch(e){ console.error(e); park.busy=false; return toast('풀숲을 못 열었어. 다시 눌러 줘'); }
+  B.job=B.pend=null; B.kind=''; B.free=false; SP.hide(); G.smear(0); G.tong.e=G.wag=G.lift=G.mouthT=0; G.v=G.turn=0; B.next=1.5; park.w.scene.add(G.frame,rg); const a=Math.random()*6.283; B.patch=PATCH.park; G.air=0; G.place(V(Math.cos(a)*7,0,Math.sin(a)*7),new T.Quaternion().setFromAxisAngle(V(0,1,0),Math.random()*6.283)); for(let i=0;i<30;i++) B.update(1/30);
+  Object.assign(LIM,{a0:oc.minAzimuthAngle,a1:oc.maxAzimuthAngle}); oc.minAzimuthAngle=-Infinity; oc.maxAzimuthAngle=Infinity; oc.maxPolarAngle=1.5; oc.minPolarAngle=.2; oc.maxDistance=64; park.on=true; park.busy=false; document.body.classList.add('walk'); $('b-out').hidden=true; view=0; G.chest(oc.target); { const f=G.headPos().sub(G.chest()).setY(0).normalize(); cam.position.copy(oc.target).addScaledVector(f,-28).add(V(6,14,6)); } busyCam=2; hud(); goal('walk');
+  if(location.hash!=='#walk') history.replaceState(null,'','#walk'); if(!window.GK_ALONE) NET.join({name:S.name,g:S.g,...S.wear}); setTimeout(()=>park.on&&toast('땅을 톡 치면 걸어가. 다른 개코를 누르면 인사해'),1800); }
+function goHome(){ if(!park.on||park.busy) return; if(B.busy) return setTimeout(goHome,400); NET.leave(); for(const g of guests.values()) g.dispose(); guests.clear(); park.on=false; document.body.classList.remove('walk'); $('b-out').hidden=false; oc.minAzimuthAngle=LIM.a0; oc.maxAzimuthAngle=LIM.a1; oc.maxPolarAngle=1.68; oc.minPolarAngle=.35; oc.maxDistance=78; closet(false); B.job=B.pend=null; B.kind=''; scene.add(G.frame,rg); PARK.geckos.length=0; const m=[fx.sound,fx.did]; fx.sound=()=>{}; fx.did=()=>{}; B.wake(); [fx.sound,fx.did]=m; view=0; G.chest(oc.target); cam.position.copy(oc.target).add(V(6,14,38)); busyCam=2; history.replaceState(null,'',location.pathname); toast('집에 왔어'); hud(); save(); }
+NET.net.hook={ready(){ hud(); },join(p){ guests.set(p.id,new Guest(park.data,p,park.w.scene,$('tags'))); toast(`${p.name}도 산책 나왔어`); hud(); },change(p){ guests.get(p.id)?.wear(); },leave(p){ guests.get(p.id)?.dispose(); guests.delete(p.id); hud(); },emote(p,k){ guests.get(p.id)?.b.greet(k); },retry(){ toast('연결이 끊겨서 다시 잇는 중'); },lost(){ toast('풀숲에 못 닿았어. 집에 갔다가 다시 나와 줘'); hud(); }};
+function tapPark(){ const w=V(); for(const g of guests.values()) if(g.seen&&g.g.p.some((k,i)=>ray.ray.distanceToPoint(g.g.bones[i].getWorldPosition(w))<(i>7?1.6:.8))){ const me=B,t=g; const at=t.g.chest(); B.run('meet',(function*(){ yield* me.meet(at); NET.emote(3); })()); toast(`${g.peer.name}에게 인사하러 가`); return; }
+  let t=0; const o=ray.ray.origin,d=ray.ray.direction; while(t<140){ w.copy(o).addScaledVector(d,t); if(w.y<parkH(w.x,w.z)) break; t+=.4; } if(t>=140) return; const r=Math.hypot(w.x,w.z); if(r>38){ w.x*=38/r; w.z*=38/r; } ring(V(w.x,parkH(w.x,w.z)+.15,w.z),V(0,1,0)); const me=B,far=w.distanceTo(G.chest()); B.run('come',(function*(){ yield* me.walk(V(w.x,1,w.z),{speed:far>16?7.5:4.6,stop:1.1,max:14}); yield* me.wait(.5); })()); }
+function stepPark(dt,raw){ park.w.step(dt,G.chest(),night); PARK.geckos.length=0; const add=(g)=>{ for(const i of [12,9]){ const w=g.bones[i].getWorldPosition(V()); PARK.geckos.push({g,x:w.x,z:w.z}); } }; add(G); for(const q of guests.values()) if(q.seen) add(q.g);
+  B.update(dt); for(const q of guests.values()) q.update(dt,night); const c=G.chest(),f=G.headPos().sub(c),h=Math.atan2(-f.z,f.x)-G.look.y*.7; if(!window.GK_ALONE) NET.tick(dt,{x:c.x,z:c.z,h,v:Math.max(0,G.v),y:G.look.y,p:G.look.p});
+  if([...guests.values()].some(q=>q.seen&&q.g.chest().distanceTo(c)<9)) goal('meet'); if((bondT+=raw)>30){ bondT=0; up('bond',.6); }
+  if(rgT>0){ rgT-=dt*1.6; rg.visible=rgT>0; rg.scale.setScalar(1+(1-rgT)*1.6); rg.material.opacity=rgT; } follow(dt); { const e=G.headPos().lerp(c,.35).applyMatrix4(cam.matrixWorldInverse); WD.eyeOn.set(e.x/e.z,e.y/e.z,-e.z,1); } for(const q of guests.values()) q.label(cam,innerWidth,innerHeight); if((hudT-=raw)<0){ hudT=1; hud(); } }
+const wild=f=>()=>{ wake(); sound('tap'); if(park.on) f(); }; $('b-out').onclick=act(goOut); $('w-home').onclick=wild(goHome); $('w-wave').onclick=wild(()=>{ B.greet(0); NET.emote(0); }); $('w-lick').onclick=wild(()=>{ B.greet(1); NET.emote(1); });
+$('w-call').onclick=wild(async()=>{ const url=location.origin+location.pathname+'#walk'; try{ if(navigator.share) await navigator.share({title:'크레 산책',text:`${S.name}랑 같이 산책하자`,url}); else { await navigator.clipboard.writeText(url); toast('산책 주소를 복사했어'); } }catch(e){ if(e.name!=='AbortError') toast('주소창의 주소를 보내 줘'); } });
 // ---------- 루프 ----------
 const VIEW=[[.20,.34,40],[.30,.22,15],[.02,.12,74]]; let last=0,acc=0,slow=0,cnt=0,hudT=0;
 function follow(dt){ const w=innerWidth<innerHeight?1:.72,c=V(); if(view===2) c.set(0,18,0); else if(view===1) G.headPos(c).lerp(G.mouthPos(),.4); else G.chest(c).lerp(G.headPos(),.35); if(SP.on) c.copy(G.headPos()).lerp(SP.p,.42); if(view===0) c.y+=S.dot?0:-.5;
-  const k=1-Math.exp(-(busyCam>0?5:2.4)*dt),mv=c.sub(oc.target).multiplyScalar(k); oc.target.add(mv); cam.position.add(mv); aim.copy(oc.target);
+  if(!$('wear').hidden) c.y-=1.25; else if(park.on) c.y+=.8;
+  const k=1-Math.exp(-(busyCam>0?5:park.on?4:2.4)*dt),mv=c.sub(oc.target).multiplyScalar(k); oc.target.add(mv); cam.position.add(mv); aim.copy(oc.target);
   if(feedCam>0&&B.kind==='eat'){ feedCam-=dt; const f=G.mouthPos().sub(G.chest()),n=B.patch.n,s=V().crossVectors(f,n).setY(0); if(!B.patch.flat) s.copy(n).setZ(B.patch.id==='glass'?1:.9); if(s.lengthSq()<.1) s.set(.3,0,1); s.normalize(); if(s.z<0) s.negate(); const a=clamp(Math.atan2(s.x,s.z),-.85,.85),p=V(Math.sin(a)*.93,.36,Math.cos(a)*.93).multiplyScalar(25*w); cam.position.lerp(p.add(oc.target),1-Math.exp(-3.2*dt)); }
+  else if(park.on){ if(busyCam>0){ busyCam-=dt; const f=G.headPos().sub(G.chest()).setY(0).normalize(),d=view===1?17:view===2?56:33,p=(view===1?f.applyAxisAngle(V(0,1,0),.6):f.negate().applyAxisAngle(V(0,1,0),.45)).multiplyScalar(d*.86*w).setY(d*(view===2?.6:.44)*w); cam.position.lerp(p.add(oc.target),1-Math.exp(-3.4*dt)); } const gy=parkH(cam.position.x,cam.position.z)+1.4; if(cam.position.y<gy) cam.position.y=gy; }
   else if(busyCam>0){ busyCam-=dt; const [az0,el,d]=VIEW[view],az=view===2?az0:B.patch.id==='left'?.8:az0,p=V(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(d*w); if(view===1){ const h=G.headPos().sub(G.chest()); p.applyAxisAngle(V(0,1,0),clamp(Math.atan2(h.x,h.z)*.5,-.7,.7)); } cam.position.lerp(p.add(oc.target),1-Math.exp(-4*dt)); }
   oc.update(); }
 function frame(t){ const raw=Math.min(.1,(t-last)/1000||.016); last=t; step(raw); draw();
@@ -157,17 +198,18 @@ function frame(t){ const raw=Math.min(.1,(t-last)/1000||.016); last=t; step(raw)
 function step(raw){ const dt=Math.min(raw,.034); live(raw*1000);
   night=damp(night,nightT,2.2,dt); B.calm=clamp(.72-night*.45,0,1); G.plump=clamp((S.g-38)/17,0,1)*.12; G.uni.fire.value=.12+.80*night; if(B.kind!=='hunt'&&B.kind!=='eat') G.pupilT=.06+.72*night;
   sun.intensity=lerp(2.2,.10,night); sun.color.setRGB(lerp(1,.62,night),lerp(.93,.74,night),lerp(.84,1,night)); scene.environmentIntensity=lerp(.85,.15,night); moon.intensity=95*night; R.toneMappingExposure=lerp(.98,1.25,night);
+  if(park.on) return stepPark(dt,raw);
   const wt=clamp(1-(Date.now()-S.wetT)/(12*6e4),0,1); if(Math.abs(wt-wet)>.01||(wt===0&&wet)){ wet=wt; WD.wet(wt); } G.uni.wet.value=wt*.45; WD.sway.value+=dt;
   moveSpoon(dt); B.update(dt); if(B.patch.id==='glass') goal('belly'); [14,13,12,11,10,9,8,6,18,21,24,27].forEach((b,i)=>{ const w=G.bones[b].getWorldPosition(tmpV); WD.push[i].set(w.x,w.y,w.z,[1.5,1.3,1.5,1.6,1.6,1.5,1.3,.7,.9,.9,1,1][i]); }); if(B.kind!=='eat') WD.push[0].w=1.5; moveBugs(dt); moveMist(dt); if(rgT>0){ rgT-=dt*1.6; rg.visible=rgT>0; rg.scale.setScalar(1+(1-rgT)*1.6); rg.material.opacity=rgT; }
   follow(dt); { const h=G.headPos().lerp(SP.on?SP.p:G.chest(),.3).applyMatrix4(cam.matrixWorldInverse); WD.eyeOn.set(h.x/h.z,h.y/h.z,-h.z,1); }
   { const d=tmpV.subVectors(aim,cam.position),L=d.length(); d.normalize(); const c=V(-4,26.4,2).sub(cam.position),t=c.dot(d),r=V(-4,Math.max(26.4,cam.position.y+d.y*t),2).sub(cam.position).addScaledVector(d,-t).length(),hide=B.patch.id!=='swing'&&t>0&&t<L+2&&r<7; veilO=damp(veilO,hide?.16:1,7,dt); for(const m of WD.veil){ m.material.transparent=veilO<.98; m.material.opacity=veilO; m.material.depthWrite=veilO>.6; } }
   if((hudT-=raw)<0){ hudT=1; hud(); } }
-function draw(){ if(S.dot){ R.setRenderTarget(rt); R.render(scene,cam); R.setRenderTarget(null); R.render(ps,pc); } else R.render(scene,cam); }
+function draw(){ if(S.dot){ R.setRenderTarget(rt); R.render(park.on?park.w.scene:scene,cam); R.setRenderTarget(null); R.render(ps,pc); } else R.render(park.on?park.w.scene:scene,cam); }
 try{
   const data=await loadGecko(p=>{ $('pb').style.width=Math.round(p*100)+'%'; });
-  WD=buildWorld(scene,data); G=new Gecko(data); scene.add(G.frame); B=new Brain(G,fx); G.update(.016); const real=[fx.sound,fx.did]; fx.sound=()=>{}; fx.did=()=>{}; if(!window.GK_TEST) B.wake(); [fx.sound,fx.did]=real;
+  WD=buildWorld(scene,data); park.data=data; G=new Gecko(data); dress(); scene.add(G.frame); B=new Brain(G,fx); G.update(.016); const real=[fx.sound,fx.did]; fx.sound=()=>{}; fx.did=()=>{}; if(!window.GK_TEST) B.wake(); [fx.sound,fx.did]=real;
   for(const [k] of GOAL) if(UNI.has('gecko',k)&&!S.goals.includes(k)) S.goals.push(k); live(Date.now()-S.t); visit(); if(S.days.length>=3) goal('day3'); drawPoop(); light(); night=nightT; size(); G.chest(oc.target); { const a=B.patch.id==='left'?.85:Math.random()*.7-.3; cam.position.copy(oc.target).add(V(Math.sin(a)*38,14,Math.cos(a)*38)); } busyCam=2; hud(); save();
   await R.compileAsync(scene,cam); $('load').remove(); if(!S.name) askName(); else if(S.code&&!window.GK_TEST) CL.load(S.code).then(r=>{ if(r&&r.rev!==S.rev) adopt(r.data,r.rev); else sync(); }).catch(()=>{ link='no'; }); else sync();
-  window.GK={G,B,S,cam,oc,step,draw,size,scene,sun,setView:v=>{view=v;busyCam=1.6},R}; if(!window.GK_TEST) R.setAnimationLoop(frame); window.ready=1;
+  window.GK={G,B,S,cam,oc,step,draw,size,scene,sun,setView:v=>{view=v;busyCam=1.6},R}; if(!window.GK_TEST) R.setAnimationLoop(frame); window.ready=1; Object.assign(window.GK,{park,guests,goOut,goHome,NET}); if(location.hash==='#walk'&&S.name&&!window.GK_TEST) goOut();
 }catch(e){ console.error(e); const l=$('load'); if(l) l.innerHTML='<p>불러오지 못했어. 인터넷을 확인하고 새로고침해 줘</p>'; }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden){ save(true); if(dirty) sync(); } else { last=performance.now(); if(S.code&&S.name&&!dirty&&!window.GK_TEST) CL.load(S.code).then(r=>{ if(r&&r.rev!==S.rev&&!syncing) adopt(r.data,r.rev); }).catch(()=>{}); } }); addEventListener('pagehide',()=>save(true)); setInterval(()=>{ if(!document.hidden) save(true); },15000); setInterval(()=>{ if(!document.hidden&&(dirty||link==='no')) sync(); },60000); addEventListener('online',()=>dirty&&sync());
