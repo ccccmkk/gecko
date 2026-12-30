@@ -49,12 +49,19 @@ export class Brain{
   // ---------- 기본 동작 ----------
   *wait(s){ while(s>0) s-=yield; }
   *ease(s,f){ for(let t=0;t<s;){ t+=yield; f(clamp(t/s,0,1)); } }
-  *walk(w,{speed=3.6,stop=.8,max=9,look=true,stalk=false}={}){ // 대여섯 걸음씩 이어 걷고 가끔 멈춰 살핀다
+  // 숲에서는 바위와 풀 사이로 난 길을 찾아 돌아간다(2cm 격자 너비 우선, 보이는 데까지 곧게 편다)
+  detour(w){ const N=43,C=2,at=(i,j)=>[(i-21)*C,(j-21)*C],c=this.g.chest(),free=(x,z,m)=>Math.hypot(x,z)<PARK.r-2.2&&PARK.solid.every(q=>Math.hypot(q.x-x,q.z-z)>q.r+m),see=(a,b)=>{ const d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(d/.8); for(let i=1;i<n;i++) if(!free(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n,2.15)) return false; return true; };
+    const A=[c.x,c.z],B=[w.x,w.z]; if(see(A,B)) return [B]; let D=null; const near=p=>{ let b=-1,m=1e9; for(let k=0;k<N*N;k++){ const [x,z]=at(k%N,k/N|0),d=Math.hypot(x-p[0],z-p[1]); if(d<m&&(!D||D[k]<1e8)&&free(x,z,2.3)){ m=d; b=k; } } return b; },s=near(A); if(s<0) return [B];
+    D=new Float32Array(N*N).fill(1e9); const P=new Int32Array(N*N).fill(-1),Q=[s]; D[s]=0; for(let h=0;h<Q.length&&h<20000;h++){ const k=Q[h],i=k%N,j=k/N|0; for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){ const x=i+a,y=j+b; if(x<0||y<0||x>=N||y>=N) continue; const q=y*N+x,d=D[k]+Math.hypot(a,b); if(d<D[q]-1e-4&&free(...at(x,y),2.3)){ D[q]=d; P[q]=k; Q.push(q); } } }
+    const e=near(B),L=free(B[0],B[1],2.2)&&Math.hypot(at(e%N,e/N|0)[0]-B[0],at(e%N,e/N|0)[1]-B[1])<3?[B]:[]; // 막힌 자리면 가장 가까운 데까지만
+    for(let k=e;k>=0;k=P[k]) L.unshift(at(k%N,k/N|0)); const out=[]; let i=-1,p=A; while(i<L.length-1){ let j=L.length-1; while(j>i+1&&!see(p,L[j])) j--; p=L[j]; i=j; out.push(p); } return out; }
+  *walk(w,o={}){ if(this.patch.id==='park'){ const L=this.detour(w),e=L.pop(); for(const p of L) yield* this.stride(V(p[0],1,p[1]),{...o,stop:1.3,max:7,pass:true}); if(e) w=V(e[0],w.y,e[1]); } yield* this.stride(w,o); }
+  *stride(w,{speed=3.6,stop=.8,max=9,look=true,stalk=false,pass=false}={}){ // 대여섯 걸음씩 이어 걷고 가끔 멈춰 살핀다
     const g=this.g,l=V(); let t=0,burst=stalk?rnd(.7,1.4):rnd(2.5,6),rest=0; if(look) g.lookAt=w;
     while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break;
       if(rest>0){ rest-=this.dt; if(rest<=0) burst=stalk?rnd(.6,1.1):rnd(2.5,6); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):speed<5&&d>4?rnd(.5,1.6):0,burst=rest?burst:rnd(2,4); }
-      const back=Math.abs(e)>1.2,want=rest>0?0:speed*(back?.45:1)*clamp(d/2.2,.45,1); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.2,-1.45,1.45)*(rest>0?.1:clamp(.35+g.v/speed,0,1.2)),8,this.dt); t+=yield; }
-    yield* this.halt(); }
+      const back=Math.abs(e)>1.2,want=rest>0?0:(back?Math.min(speed*.45,d<7?1.2:9):Math.abs(e)>.5&&d<5?Math.min(speed,2.2):speed)*(pass?1:clamp(d/2.2,.45,1)); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.2,-1.45,1.45)*(rest>0?.1:clamp(.35+g.v/speed,0,1.2)),8,this.dt); t+=yield; }
+    if(!pass) yield* this.halt(); }
   *halt(){ const g=this.g; for(let i=0;i<8;i++){ g.v*=.6; g.turn*=.5; yield; } g.v=g.turn=0; }
   *face(w,tol=.4,max=4){ const g=this.g,l=V(); let t=0; g.lookAt=w; while(t<max){ const e=g.angleTo(g.toLocal(w,l)); if(Math.abs(e)<tol) break; g.turn=damp(g.turn,Math.sign(e)*1.35,6,this.dt); g.v=damp(g.v,1.25,6,this.dt); t+=yield; } yield* this.halt(); }
   *jump(id,a,b,dir){
