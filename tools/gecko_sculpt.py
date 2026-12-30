@@ -1,5 +1,5 @@
 # 크레스티드 게코 조형: SDF -> 메시 -> UV -> 사진 무늬를 구운 텍스처 -> gecko/gecko.bin
-# 사용: python3 gecko_sculpt.py 사진폴더(a.png 몸, c.png 머리) 출력폴더
+# 사용: python3 gecko_sculpt.py 사진폴더(a.png 몸, c.png 머리, belly.png 유리에 붙은 배) 출력폴더
 # 좌표: x 앞, y 위, z 오른쪽. 1단위는 약 1cm
 # 비율 근거: Bauer 외 2012의 자매종 C. belepensis 완모식표본 측정값과 Correlophus 속 기재(꼬리 80~92% SVL)
 #   머리 길이 29% SVL, 머리 폭 79% 머리 길이, 눈 지름 26% 머리 길이, 주둥이-눈 41%, 눈-귀 110% 눈 지름, 앞팔 14% SVL, 정강이 18% SVL
@@ -128,12 +128,12 @@ x,y,z=Q.T; az=np.abs(z); dT,dF,dB=[np.concatenate(k) for k in zip(*[sdf(*Q[i:i+4
 leg=np.minimum(dF,dB); isleg=ss(-.05,.12,dT-leg)
 n1=fbm(Q,1.3,4,1); n2=fbm(Q,3.2,4,2); n3=fbm(Q,9,3,3); n4=fbm(Q*[1,1,1],2.1,5,4)
 # 사진 두 장을 위에서 내려다본 좌표로 펴기 (대응점은 격자를 얹어 눈으로 맞춤)
-def warp(img,pts,qx,qz):
-    im=np.asarray(Image.open(f'{SRC}/{img}.png').convert('RGB')).astype(f32)/255; sc=im.shape[1]/1000; pts=np.array(pts,float)
+def warp(img,pts,qx,qz,blur=.8):
+    im=np.asarray(Image.open(f'{SRC}/{img}.png').convert('RGB')).astype(f32)/255; sc=1 if img=='belly' else im.shape[1]/1000; pts=np.array(pts,float)
     rb=RBFInterpolator(pts[:,:2],pts[:,2:],kernel='thin_plate_spline',smoothing=.002)
     gx=np.linspace(qx.min(),qx.max(),160); gz=np.linspace(qz.min(),qz.max(),90); G=rb(np.stack(np.meshgrid(gx,gz,indexing='ij'),-1).reshape(-1,2)).reshape(160,90,2)
     ii=np.stack([(qx-gx[0])/(gx[-1]-gx[0])*159,(qz-gz[0])/(gz[-1]-gz[0])*89]); u=map_coordinates(G[...,0],ii,order=1)*sc; w=map_coordinates(G[...,1],ii,order=1)*sc
-    im=gaussian_filter(im,(.8,.8,0)); return np.stack([map_coordinates(im[...,k],[w,u],order=1,mode='nearest') for k in range(3)],1)
+    im=gaussian_filter(im,(blur,blur,0)); return np.stack([map_coordinates(im[...,k],[w,u],order=1,mode='nearest') for k in range(3)],1)
 HP=[(9.75,0,352,905),(9.47,-.33,413,884),(9.0,.3,335,790),(9.0,-.34,480,820),(8.6,0,430,745),(8.5,.42,372,670),(8.5,-.46,555,740),(8.08,.55,408,525),(8.08,-.55,602,632),(8.08,0,500,585),(7.2,.95,452,360),(7.2,-.95,830,590),(6.6,1.08,482,302),(6.6,-1.08,915,478),(7.2,0,600,480),(6.6,0,690,385),(6.05,.7,640,275),(6.05,-.7,905,390),(5.6,.42,735,250),(5.6,-.42,885,300),(5.6,0,805,275),(4.8,.4,820,130),(4.8,-.4,935,195)]
 BP=[(5.6,.42,300,600),(5.6,-.42,383,625),(4.6,.42,350,535),(4.6,-.42,425,535),(3.4,.44,395,465),(3.4,-.44,487,470),(2.6,.42,425,425),(2.6,-.42,500,432),(1.8,.4,470,388),(1.8,-.4,528,410),(1.1,.34,520,362),(1.1,-.34,572,388)]
 head=warp('c',HP,np.clip(x,5.0,9.42),np.clip(z,-.95*P[0](np.clip(x,5,9.6)),np.interp(x,[7.4,8.0,8.6,9.6],[.84,.70,.50,.36])*P[0](np.clip(x,5,9.6))))
@@ -147,7 +147,12 @@ col=mix(col,brown[None],ss(.5,.72,n2)*.45)
 lat=ss(.62,.30,y)+0*y                                              # 옆구리 아래 크림 불꽃무늬
 flame=ss(.46,.56,n4+.42*np.exp(-((y-.66)/.30)**2)-.22+.12*np.sin(x*4.3+n1*7))*ss(.2,.45,y)*ss(1.2,.85,y)
 trunk=(x>-1.4)&(x<5.3); col=mix(col,mix(C(178,140,74)[None],cream[None],ss(.4,.6,n3)),flame*.95*np.where(trunk,1,.35))
-col=mix(col,belly[None]*(.9+.2*n2[:,None]),ss(.1,-.55,N[:,1])*ss(.75,.45,y))
+UP=[(9.7,0,642,385),(9.2,-.42,745,425),(9.2,.0,668,430),(8.2,0,700,490),(8.2,-.7,800,495),(7.2,0,735,575),(7.2,-1.0,868,560),(6.4,0,765,665),(6.4,-.95,878,650),(5.6,0,795,755),(5.6,-.7,885,745),(4.6,0,825,835),(4.6,-.9,930,820),(3.4,0,828,930),(3.4,-1.2,955,915),(3.4,1.2,708,955),(2.2,0,800,1050),(2.2,-1.2,940,1045),(2.2,1.2,655,1065),(1.1,0,772,1160),(1.1,-1.1,890,1165),(1.1,1.1,652,1160),(0,0,782,1270),(0,-.8,858,1275),(0,.8,712,1265),(-1.1,0,790,1385),(-1.1,-.55,852,1385),(-1.1,.55,722,1385),(-2.4,0,785,1500),(-2.4,-.4,820,1500),(-2.4,.4,748,1500),(-6,0,800,1750),(-6,-.15,828,1750),(-6,.15,775,1750),(-9.4,0,815,1950)]
+uz=np.where(x>4.2,-az,z); UW=P[0](np.clip(x,-9.4,9.6)); up=warp('belly',UP,np.clip(x,-9.3,9.6),np.clip(uz,-.93*UW,.93*UW)); low=warp('belly',UP,np.clip(x,-9.3,9.6),np.clip(uz,-.93*UW,.93*UW),46)
+det=np.clip(up/np.maximum(low,.03),.45,1.9); L_=det@np.array([.3,.59,.11],f32); warm=np.clip((det[:,0]-det[:,1])*5,0,1)*ss(4.6,3.6,x)*ss(-.6,.1,x); det=L_[:,None]*np.array([1,1,1],f32)+(det-L_[:,None])*(1.1*warm)[:,None]; det=np.clip(det,.02,3)**1.35
+ub=mix(C(134,115,104)[None],C(172,142,124)[None],ss(5.2,6.6,x)); _t=np.zeros((420,140),f32); _c=_t.copy(); _i=np.clip(((x+1)/5.2*419),0,419).astype(int); _j=np.clip((z+1.4)/2.8*139,0,139).astype(int); _m=(N[:,1]<-.2)&(x>-1)&(x<4.2); np.add.at(_t,(_i[_m],_j[_m]),warm[_m]); np.add.at(_c,(_i[_m],_j[_m]),1); _g=gaussian_filter(_t,4)/np.maximum(gaussian_filter(_c,4),1e-3); gb=_g[_i,_j]*_m
+under=np.clip(mix(ub,C(172,130,94)[None],np.clip(ss(.02,.34,gb)*.75,0,1))*np.clip(det,.3,1.9),0,1)
+umask=ss(.0,-.5,N[:,1])*ss(.95,.62,y); col=mix(col,under,umask)
 # 등: 양쪽 가시 줄 사이의 크림 띠
 yt=P[1](np.clip(x,-8.7,9.6)); bandw=np.interp(x,[-9,-4,-.9,.3,1.5,3,4.5,5.6],[.2,.30,.42,.50,.60,.66,.61,.58])
 edge=bandw+.10*(n4-.5)*2+.05*(n3-.5); dors=ss(.05,-.03,az-edge)*ss(.1,.4,N[:,1])*ss(6.3,5.6,x)
@@ -157,14 +162,14 @@ rim=np.exp(-((az-edge+.03)/.045)**2)*ss(.1,.4,N[:,1])*ss(6.0,5.4,x)*ss(-3,-.5,x)
 # 머리
 hm=ss(5.55,6.15,x); cheek=mix(C(150,122,92)[None],C(190,150,100)[None],ss(7.2,8.6,x)); cheek=cheek*(.86+.28*n2[:,None])
 side=ss(.12,.5,N[:,1]+.15*(n2-.5)); side=np.maximum(side,ss(7.9,8.8,x)*ss(.72,.95,y)*ss(-.35,.15,N[:,1]))
-hc=mix(cheek,head,side); lo=ss(.86,.74,y-0*x); jaw=mix(C(208,188,172)[None],C(178,156,138)[None],ss(.4,.7,n2)); hc=mix(hc,jaw,lo)
+hc=mix(cheek,head,side); lo=ss(.86,.74,y-0*x); jaw=mix(C(200,176,160)[None],C(172,146,130)[None],ss(.4,.7,n2)); hc=mix(hc,jaw,lo); hc=mix(hc,under,umask)
 col=mix(col,hc,hm)
 eyeR=np.sqrt((x-EYE[0])**2+(y-EYE[1])**2+(az-EYE[2])**2)
 ring=ss(.60,.44,eyeR); hs=mix(C(186,142,86)[None],C(150,112,70)[None],n3); col=mix(col,hs,ring*.9); col=mix(col,C(214,184,120)[None],np.exp(-((eyeR-.425)/.02)**2)*.6); col=mix(col,C(46,30,24)[None],ss(.395,.375,eyeR))
 # 다리: 갈색 얼룩, 넓적다리 크림 줄
 lc=mix(C(150,116,74)[None],C(98,82,64)[None],ss(.38,.62,n4)); lc=mix(lc,C(186,142,82)[None],ss(.5,.7,n2)*.6)
 hj=np.array(LEG['h']['j']); ridge=np.where(x<2.3,ss(.1,.6,N[:,1])*0+np.exp(-((N[:,0]-.75)/.4)**2)*ss(.4,1.0,az)*ss(3.2,2.6,az),0); lc=mix(lc,cream[None],ridge*ss(.42,.6,n3+.2*(n2-.5))*.8)
-pad=ss(3.25,3.55,az)*1.0; lc=mix(lc,C(132,116,100)[None],pad*.55); lc=mix(lc,C(196,182,168)[None],ss(-.2,-.75,N[:,1])*ss(.5,.2,y)); lc=mix(lc,belly[None]*.95,ss(-.35,-.9,N[:,1])*ss(.3,.5,y))
+pad=ss(3.25,3.55,az)*1.0; lc=mix(lc,C(132,116,100)[None],pad*.55); lc=mix(lc,C(196,182,168)[None],ss(-.2,-.75,N[:,1])*ss(.5,.2,y)); lc=mix(lc,C(150,134,128)[None]*(.92+.16*n2[:,None]),ss(-.15,-.7,N[:,1])*ss(.1,.25,y)); hb=ss(-.45,-.85,N[:,0])*ss(.55,.9,az)*ss(3.05,2.7,az)*(x<2.0)*(dB<dF); lc=mix(lc,C(232,210,140)[None],hb*ss(.36,.5,n3+.15*(n1-.5))*.92)
 col=mix(col,lc,isleg)
 # 입안
 ml=mouthline(x); inU=(np.abs(y-ml)<.03)&(x>HINGE[0]+.05)&(N[:,1]<-.75)
@@ -186,7 +191,13 @@ A1,A2,Aid=wl(Q,27,3); B1,B2,Bid=wl(Q,15,9)
 g=ss(0,.42,A2-A1); g2=ss(0,.5,B2-B1); big=ss(6,6.6,x)*ss(9.4,8.4,x)*0+ss(.55,.7,n2)*ss(5.6,6.4,x)
 hgt=.0048*g+.0045*g2*np.clip(big+dors*.5,0,1)+.03*(n2-.5)+.016*(n3-.5)
 hgt=np.where(inn|(eyeR<.40),0,hgt)
-sole=ss(-.6,-.85,N[:,1])*ss(.14,.08,y)*isleg; hgt=hgt*(1-sole)+sole*.008*np.sin((x*.7+az)*70)
+lam=np.zeros(len(Q),f32); lin=np.zeros(len(Q),f32); bd=np.full(len(Q),9,f32)
+for k_ in 'fh':
+    for p_,q_,d_ in toe_pts(LEG[k_]):
+        t_=(x-p_[0])*d_[0]+(az-p_[2])*d_[2]; v_=(x-p_[0])*d_[2]-(az-p_[2])*d_[0]; T_=np.linalg.norm(q_-p_)+.2; dd=np.hypot(np.maximum(np.maximum(-t_,t_-T_),0),v_); b_=dd<bd; bd=np.where(b_,dd,bd)
+        lam=np.where(b_,(.5+.5*np.cos((t_+1.1*v_*v_)*2*np.pi/.062)),lam); lin=np.where(b_,ss(.12,.24,t_)*ss(T_+.02,T_-.05,t_)*ss(.26,.18,np.abs(v_)),lin)
+sole=ss(-.45,-.8,N[:,1])*ss(.15,.09,y)*isleg; lin=lin*sole; hgt=hgt*(1-lin)+lin*.016*lam
+col=mix(col,mix(C(116,102,98)[None],C(206,194,188)[None],lam),lin*.9); col=mix(col,C(158,142,134)[None],(sole*(1-lin))*.6)
 col=col*(1-.13*(1-g)[:,None])*(.94+.12*Aid[:,None])
 ao=np.ones(len(Q),f32)
 for d in (.08,.2,.45): ao-=np.clip((d-chunk(lambda q,k:sdf(*(q+k*d).T.astype(f32)),Q,N))/d,0,1)*.2
@@ -246,6 +257,13 @@ for s in (1,-1):
         a=C(196,140,72) if hx>5.7 else C(226,204,146); e=C(222,150,78) if hx>5.7 else C(246,232,186); spike(b,nn,l,.028 if hx<5.7 else .03,a,e)
     for k,(X,l) in enumerate([(8.46-.05*k,.06+.2*np.sin((k+1)/18*np.pi)**1.3*(1 if k%2 else .8)) for k in range(17)]):   # 속눈썹
         p=np.array([X,1.58,s*.76]); _,i=kd.query(p); spike(pos[i],np.array([(X-8.15)*1.2,.75,s*.85]),l,.027,C(204,150,78),C(236,176,92))
+    H3=np.array(LEG['h']['j']); 
+    for a_,b_,n_ in ((H3[0],H3[1],15),(H3[1],H3[2],17)):
+        for t in np.linspace(.12,.95,n_):
+            p=(a_+(b_-a_)*t+[-.55,0,-.1])*[1,1,s]; _,i=kd.query(p); spike(pos[i],nor[i]+np.array([-.5,.1,0]),rng.uniform(.03,.06),.036,C(222,196,120),C(246,230,170))
+    for X in np.arange(.4,3.9,.055):
+        if rng.random()<.62: p=np.array([X+rng.normal(0,.05),.50+.16*np.sin(X*3.1)+rng.normal(0,.07),1.5*s]); _,i=kd.query(p); spike(pos[i],nor[i],rng.uniform(.02,.045),rng.uniform(.03,.062),C(214,188,112),C(244,226,160))
+    for X,l in ((-1.0,.13),(-1.2,.10),(-1.38,.07)): p=np.array([X,.52,.9*s]); _,i=kd.query(p); spike(pos[i],nor[i]+np.array([-.3,.1,0]),l,.07,C(226,204,140),C(248,234,186)) # 꼬리 뿌리 돌기
 SV,SN,SC,SW,SI,SF=[np.array(k) for k in (SV,SN,SC,SW,SI,SF)]; SN=SN/np.linalg.norm(SN,axis=1,keepdims=True)
 # ---------- 저장 ----------
 lo_,hi_=np.array([-10,-1,-5.5]),np.array([10.5,3,5.5]); parts=[]; meta={'lo':lo_.tolist(),'hi':hi_.tolist(),'bones':bones,'open':float(OPEN),'eye':[*EYE.tolist(),ER],'hinge':HINGE.tolist(),'a':{}}; off=0
