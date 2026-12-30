@@ -92,7 +92,7 @@ export class Guest{
   put(n){ this.g.place(V(n.x,0,n.z),new T.Quaternion().setFromAxisAngle(V(0,1,0),n.h)); }
   update(dt,night){ const n=this.peer.now,g=this.g,b=this.b; if(!n) return; if(!this.seen){ this.seen=true; this.put(n); this.scene.add(g.frame); } const age=Math.min(.6,(performance.now()-n.at)/1000),tx=n.x+Math.cos(n.h)*n.v*age,tz=n.z-Math.sin(n.h)*n.v*age,c=g.chest(),d=Math.hypot(tx-c.x,tz-c.z);
     if(d>16) this.put(n); else if(!b.job||d>4){ if(b.job&&d>4){ b.job=null; b.kind=''; g.wag=0; g.tong.e=0; g.lift=0; g.mouthT=0; } const f=new T.Vector3(1,0,0).applyQuaternion(g.frame.quaternion),base=Math.atan2(-f.z,f.x),want=wrap(n.h-base-g.h); if(d>.7){ const e=g.angleTo(g.toLocal(V(tx,0,tz))); g.turn=damp(g.turn,clamp(e*3.4,-3,3),10,dt); g.v=damp(g.v,clamp(d*1.7,.6,10)*(Math.abs(e)>1.2?.4:1),7,dt); } else { const w=Math.abs(want)>.3; g.turn=damp(g.turn,w?clamp(want*2,-1.3,1.3):0,8,dt); g.v=damp(g.v,w?.7:0,8,dt); } g.lookAt=null; g.lookT.y=n.y; g.lookT.p=n.p; }
-    g.uni.fire.value=.12+.8*night; g.pupilT=.06+.72*night; g.plump=clamp((this.peer.g-38)/17,0,1)*.12; b.update(dt); }
+    g.uni.fire.value=.30+.62*night; g.pupilT=.06+.72*night; g.plump=clamp((this.peer.g-38)/17,0,1)*.12; b.update(dt); }
   label(cam,w,h){ const p=this.g.headPos().add(V(0,3.2,0)),d=p.distanceTo(cam.position); p.project(cam); const on=this.seen&&p.z<1&&Math.abs(p.x)<1.1&&Math.abs(p.y)<1.1&&d<90; this.tag.hidden=!on; if(on) this.tag.style.transform=`translate(${((p.x+1)/2*w).toFixed(1)}px,${((1-p.y)/2*h).toFixed(1)}px) translate(-50%,-100%) scale(${clamp(34/d,.72,1).toFixed(2)})`; }
   dispose(){ this.g.frame.removeFromParent(); this.tag.remove(); this.g.skeleton.dispose(); this.g.frame.traverse(o=>{ if(o.isMesh&&!o.isSkinnedMesh) o.geometry.dispose(); }); }
 }

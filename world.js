@@ -92,7 +92,7 @@ export function buildWorld(scene,data){
   const li=new T.InstancedMesh(lg,lm,leaves.length),M=new T.Matrix4(),q=new T.Quaternion(),c=new T.Color(); leaves.forEach((l,i)=>{ const y=l.d,x=V(0,1,0).cross(y).normalize(),z=V().crossVectors(x,y); M.makeBasis(x,y,z); q.setFromRotationMatrix(M).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),l.r)); M.compose(l.p,q,V(l.w*2,l.l,l.l)); li.setMatrixAt(i,M); c.setHSL(l.c?R(.36,.40):R(.27,.31),l.c?.52:.56,l.c?R(.16,.23):R(.32,.42)); li.setColorAt(i,c); }); S(li);
   { const s=new T.Shape(); s.moveTo(0,0); s.bezierCurveTo(4,.5,5.5,4,4.4,8.5); s.bezierCurveTo(1.5,7.5,-2.5,5,0,0); const g=new T.ShapeGeometry(s,12); g.rotateX(-Math.PI/2); g.rotateY(.4); const p=g.attributes.position; for(let i=0;i<p.count;i++) p.setY(i,.35+.5*Math.sin(p.getX(i)*.5)); g.computeVertexNormals(); const m=S(new T.Mesh(g,new T.MeshPhysicalMaterial({color:0x3f7d33,roughness:.4,clearcoat:.4,side:T.DoubleSide}))); m.position.set(-13.4,.1,8.6); }
   // 분무한 물방울: 잎, 벽, 앞유리에 맺힌다
-  const drops=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshPhysicalMaterial({color:0xffffff,roughness:.02,metalness:0,transparent:true,opacity:.42,clearcoat:1,envMapIntensity:2.4,depthWrite:false}),260); drops.count=0; drops.frustumCulled=false; scene.add(drops);
+  const drops=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshPhysicalMaterial({color:0xffffff,roughness:.02,metalness:0,transparent:true,opacity:.2,clearcoat:1,envMapIntensity:2.4,depthWrite:false}),260); drops.count=0; drops.frustumCulled=false; scene.add(drops);
   const spots=Array.from({length:260},(_,i)=>{ if(i<150){ const l=leaves[(R(leaves.length))|0],t=R(.35,.95); return {p:l.p.clone().addScaledVector(l.d,l.l*t).add(V(0,-.24*l.l*t*t*.0+.05,0)),r:R(.05,.13)}; } if(i<205) return {p:V(R(-W+1,W-1),R(3,H-8),-D+.05),r:R(.06,.16),w:1}; return {p:V(R(-W,W),R(2,H-6),D+.2),r:R(.05,.12),w:1}; });
   const wet=k=>{ drops.count=Math.round(260*clamp(k,0,1)); spots.forEach((s,i)=>{ const e=s.r*(.55+.45*k); M.makeScale(e,e*(s.w?1.25:.8),e*(s.w?.45:1)); M.setPosition(s.p); drops.setMatrixAt(i,M); }); drops.instanceMatrix.needsUpdate=true; };
   // 분홍 실리콘 숟가락: 손잡이는 길고 머리는 아주 작다
@@ -121,6 +121,7 @@ PATCH.park={o:V(0,0,0),u:V(1,0,0),n:V(0,1,0),b:[-38,38,-38,38],ko:'풀숲'}; { c
 export const PARK={r:42,solid:[],geckos:[]};
 export const parkH=(x,z)=>.45*Math.sin(x*.09)*Math.cos(z*.11)+.3*Math.sin(x*.19+z*.15)+1.7*smooth((8.5-Math.hypot(x,z))/4.5); // 가운데는 만남의 바위
 PATCH.face={o:V(FACE,0,0),u:V(0,0,1),n:V(-1,0,0),b:[-4,1,-9,0],ko:'바위 옆'}; { const p=PATCH.face; p.id='face'; p.v=V().crossVectors(p.u,p.n); p.flat=false; }
+PATCH.lip={o:V(0,0,SHELF.z1),u:V(1,0,0),n:V(0,0,1),b:[-11,2,-19,-17],ko:'선반 앞면'}; { const p=PATCH.lip; p.id='lip'; p.v=V().crossVectors(p.u,p.n); p.flat=false; }
 // 걸어서 넘어가는 길. s 출발 자리, d 나아가는 방향, f 모서리들, out 넘어간 뒤 향할 자리
 export const LINK=[
   {a:'floor',b:'left',s:V(-11.5,0,-.4),d:V(-1,0,0),f:[{e:V(-W,0,0),a:1}],out:[-3,-14]},
