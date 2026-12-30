@@ -38,3 +38,11 @@ three.js r180 (MIT), 글꼴 Galmuri11 (SIL OFL 1.1)
 ## 걸음
 발 순서는 측면 순서 대각선 짝(뒷발 다음 0.45박 뒤 같은 쪽 앞발)이고, 보폭과 땅 딛는 비율은 속도로 정한다. 골반과 어깨가 반대로 돌고 꼬리가 골반을 따라 물결친다.
 참고: [Reilly & DeLancey 1997](https://journals.biologists.com/jeb/article/200/4/753/7444/Sprawling-Locomotion-in-the-Lizard-Sceloporus), [Jagnandan & Higham 2017](https://www.nature.com/articles/s41598-017-11484-7)
+
+### 움직임을 보고 만든 영상
+- 발가락 말기: TikTok @blueridgegeckos (6886177086973693189, 7017641864329268485)
+- 걸음, 코 핥기: Instagram @fringemorphs (DHkKKEtMM-Q)
+- 점프 자세: Instagram @dung_ioi (DVzXR85Elyj)
+- 서 있는 자세: X @RlbHh8 (1515301867001376769), @leopacresgecko (1791808553969410284)
+
+영상 자체는 쓰지 않았고 움직임만 참고했다.

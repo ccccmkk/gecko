@@ -8,6 +8,11 @@ export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const TAIL=8,CHEST=12,NECK=13,HEAD=14,JAW=15;
 // 도마뱀 걸음: 뒷발이 딛고 0.45박 뒤에 같은 쪽 앞발이 딛는다(측면 순서, 대각선 짝). o는 박자의 어긋남
 const LEGS=[{b:16,n:CHEST,o:.55,s:1},{b:19,n:CHEST,o:.05,s:-1},{b:22,n:TAIL,o:0,s:1},{b:25,n:TAIL,o:.5,s:-1}],TAU=Math.PI*2,frac=x=>x-Math.floor(x);
+// 발가락 말기: 크레는 발을 떼기 전에 발끝부터 위로 말아 접착을 풀고, 펴면서 딛는다. 발가락 뼈가 없어서 손목에서 먼 만큼 원호로 말아 올린다
+const CURL=`uniform vec4 uCurl; uniform vec3 uFeet[4];
+void toes(inout vec3 p,inout vec3 n){ for(int k=0;k<4;k++){ float b=float(18+k*3),w=dot(vec4(equal(skinIndex,vec4(b))),skinWeight),c=uCurl[k]*w; if(c<.004) continue;
+  vec3 d=p-uFeet[k]; float r=length(d.xz),s=r-.52; if(s<=0.) continue; vec2 u=d.xz/r; float K=c*3.7,a=K*s,h=d.y+.24,sa=sin(a),ca=cos(a);
+  p.xz=uFeet[k].xz+u*(.52+sa/K-h*sa); p.y=uFeet[k].y-.24+(1.-ca)/K+h*ca; float nr=dot(n.xz,u),ny=n.y; n.xz+=u*(nr*ca-ny*sa-nr); n.y=nr*sa+ny*ca; } }`;
 const Y=V(0,1,0),X=V(1,0,0),Z=V(0,0,1),t1=V(),t2=V(),t3=V(),t4=V(),q1=Q(),q2=Q(),q3=Q();
 
 // 실물 사진에 맞춘 체형: 몸통은 짧고 배가 옆으로 불룩, 정수리는 넓적, 눈은 크게, 팔다리는 굵게. 읽을 때 한 번만 점과 뼈를 옮긴다
@@ -15,6 +20,8 @@ const bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2)),short=x=>x-.34*(clamp(x,1.5,3.7)-1
 function chub(m,p,idx,wt){ const B=m.bones,E=m.eye,seg=[],jc=Math.cos(m.open),js=Math.sin(m.open),HX=short(m.hinge[0]),HY=m.hinge[1]+.10+(m.hinge[1]-1)*.27; for(const l of LEGS) seg.push([B[l.b],B[l.b+1],B[l.b+2]],[B[l.b+1],B[l.b+2],B[l.b+2]]);
   for(let i=0;i<p.length/3;i++){ let x=p[i*3],y=p[i*3+1],z=p[i*3+2],lw=0,fw=0;
     if(Math.abs(z)>1.75||LEGS.some(l=>{ const W=B[l.b+2]; return y<.5&&Math.hypot(x-W[0],z-W[2])<1.6; })){ const s=[0,0,0,0]; let o=0; for(let j=0;j<4;j++){ const n=idx[i*4+j]; if(n>=16) s[(n-16)/3|0]+=wt[i*4+j]; } const L=s.indexOf(Math.max(...s)); if(s[L]>0){ for(let j=0;j<4;j++){ const n=idx[i*4+j]; if(n<16||((n-16)/3|0)!==L) wt[i*4+j]=0; else o+=wt[i*4+j]; } let m=0,t=0; for(let j=0;j<4;j++){ t+=wt[i*4+j]=Math.round(wt[i*4+j]/o*255); if(wt[i*4+j]>wt[i*4+m]) m=j; } wt[i*4+m]+=255-t; } } // 손발가락이 몸통이나 다른 다리 뼈에 끌려가지 않게 한다
+    // 발가락은 발목 뼈만 따른다(팔뚝이 기울 때 뒤쪽 발가락이 들리지 않게)
+    if(y<.42) for(const l of LEGS){ const W=B[l.b+2],r=Math.hypot(x-W[0],z-W[2]); if(r>1.75||(z-W[2])*Math.sign(W[2])<-.12) continue; let f=-1,a=-1; for(let j=0;j<4;j++){ if(idx[i*4+j]===l.b+2) f=j; if(idx[i*4+j]===l.b+1) a=j; } if(a<0||!wt[i*4+a]) continue; if(f<0){ if(r<.5) continue; idx[i*4+a]=l.b+2; continue; } const q=Math.round(wt[i*4+a]*smooth((r-.3)/.35)); wt[i*4+a]-=q; wt[i*4+f]+=q; }
     for(let j=0;j<4;j++){ const n=idx[i*4+j],v=wt[i*4+j]/255; if(n>=16){ lw+=v; if((n-16)%3===2) fw+=v; } }
     // 턱은 입을 벌린 채 조형돼 있어서, 다문 자리로 돌려 살을 붙인 뒤 다시 벌린다
     let jw=0; for(let j=0;j<4;j++) if(idx[i*4+j]===JAW) jw+=wt[i*4+j]/255; const jaw=jw>.5; if(jaw){ const dx=x-m.hinge[0],dy=y-m.hinge[1]; x=m.hinge[0]+jc*dx-js*dy; y=m.hinge[1]+js*dx+jc*dy; }
@@ -60,8 +67,10 @@ export class Gecko{
       g.setAttribute('position',new T.BufferAttribute(p,3)); g.setAttribute('normal',new T.BufferAttribute(at(k+'n'),3,true));
       g.setAttribute('skinIndex',new T.BufferAttribute(at(k+'i'),4)); g.setAttribute('skinWeight',new T.BufferAttribute(at(k+'w'),4,true)); g.setIndex(new T.BufferAttribute(at(k+'f'),1)); return g; };
     // 파이어업: 크레는 밤에 활발해지면 색이 진해진다. 사진의 낮/밤 색 차이를 셰이더로 재현
-    this.uni={fire:{value:0},wet:{value:0},tint:{value:new T.Vector4(1,1,1,1)}};
-    const fire=mat=>{ mat.onBeforeCompile=s=>{ Object.assign(s.uniforms,{uFire:this.uni.fire,uWet:this.uni.wet,uTint:this.uni.tint});
+    this.uni={curl:{value:new T.Vector4()},feet:{value:LEGS.map(l=>this.rest[l.b+2])},fire:{value:0},wet:{value:0},tint:{value:new T.Vector4(1,1,1,1)}};
+    const curl=s=>{ s.uniforms.uCurl=this.uni.curl; s.uniforms.uFeet=this.uni.feet; s.vertexShader=s.vertexShader.replace('#include <skinning_pars_vertex>','#include <skinning_pars_vertex>\n'+CURL)
+      .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nvec3 toeP=position; toes(toeP,objectNormal);').replace('#include <begin_vertex>',s.vertexShader.includes('#include <packing>')||!s.vertexShader.includes('vViewPosition')?'vec3 transformed=position,toeN=vec3(0.,1.,0.); toes(transformed,toeN);':'vec3 transformed=toeP;'); };
+    const fire=mat=>{ mat.onBeforeCompile=s=>{ curl(s); Object.assign(s.uniforms,{uFire:this.uni.fire,uWet:this.uni.wet,uTint:this.uni.tint});
       s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uFire,uWet; uniform vec4 uTint;')
       .replace('#include <color_fragment>',`#include <color_fragment>
         diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,uTint.w)*uTint.rgb;
@@ -78,8 +87,9 @@ export class Gecko{
     const skin=fire(lod?new T.MeshStandardMaterial({vertexColors:true,roughness:.62}):new T.MeshStandardMaterial({map:tex[0],normalMap:tex[1],normalScale:new T.Vector2(1,1),roughness:.62}));
     const h=geo('s'); srgb(h,'sc');
     const spk=fire(new T.MeshStandardMaterial({vertexColors:true,roughness:.55}));
+    const deep=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}); deep.onBeforeCompile=curl; // 그림자도 같이 말린다
     this.skeleton=new T.Skeleton(this.bones,this.rest.map(p=>new T.Matrix4().makeTranslation(-p.x,-p.y,-p.z)));
-    for(const [a,b] of [[g,skin],[h,spk]]){ const o=new T.SkinnedMesh(a,b); o.frustumCulled=false; o.castShadow=o.receiveShadow=true; o.bind(this.skeleton,new T.Matrix4()); this.frame.add(o); if(a===g) this.body=o; }
+    for(const [a,b] of [[g,skin],[h,spk]]){ const o=new T.SkinnedMesh(a,b); o.frustumCulled=false; o.castShadow=o.receiveShadow=true; o.customDepthMaterial=deep; o.bind(this.skeleton,new T.Matrix4()); this.frame.add(o); if(a===g) this.body=o; }
     // 눈
     this.eyes=[1,-1].map(s=>{
       const u={pupil:{value:.3},gaze:{value:new T.Vector2()}},e=new T.Mesh(new T.SphereGeometry(m.eye[3]*1.0,40,28),new T.MeshPhysicalMaterial({roughness:.32,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:.55,color:0xffffff}));
@@ -181,8 +191,8 @@ export class Gecko{
     const gy=k=>this.groundY&&air<.3?this.groundY(k):0, wide=(k,w)=>{ const c=Math.cos(this.h)*w,s=Math.sin(this.h)*w; let m=gy(k); for(const q of [1,-1]){ t4.set(k.x+s*q,0,k.z+c*q); const y=gy(t4); if(y>m&&y<m+1.2) m=y; } return m; }, br=Math.sin(T0*1.9)*.022*this.breath;
     const base=-.03+(this.perk||0)*.42+.10*this.walk+.022*this.walk*Math.cos(this.clock*TAU*2+.6)-.13*this.crouch+this.lift;
     for(let i=0;i<=CHEST;i++) p[i].ty=wide(p[i],i>=TAIL?.75:.1); { let tip=true; for(let i=0;i<TAIL;i++){ if(p[i].ty>-.8){ tip=false; continue; } if(!tip) p[i].ty=0; else { t4.lerpVectors(p[i],p[i+1],.75); const y=gy(t4); if(y>-.8) p[i].ty=Math.max(y,0); } } } // 끝에서부터 공중에 뜬 마디만 늘어뜨린다
-    C.y=damp(C.y,base+Math.max(C.ty,-.3),14,dt);
-    for(let i=CHEST-1;i>=0;i--){ const L=Math.abs(CH[i+1][0]-CH[i][0]),slope=i>=TAIL?.25:.8; let y=i>=TAIL?base+Math.max(p[i].ty,-.12):p[i].ty+(i<4?.02:0)+air*(.9-.12*Math.abs(i-3)); y=clamp(y,p[i+1].y-L*slope,p[i+1].y+L*slope); p[i].y=damp(p[i].y,y,i>=TAIL?14:9,dt); }
+    const rise=.20*this.walk*(1-(this.wall||0))*(this.folds||this.perch?0:1)*(1-this.crouch); C.y=damp(C.y,base+rise+Math.max(C.ty,-.3),14,dt); // 걸을 때 앞다리를 세워 가슴을 엉덩이보다 높게 든다
+    for(let i=CHEST-1;i>=0;i--){ const L=Math.abs(CH[i+1][0]-CH[i][0]),slope=i>=TAIL?.25:.8; let y=i>=TAIL?base+rise*(i-TAIL)/(CHEST-TAIL)+Math.max(p[i].ty,-.12):p[i].ty+(i<4?.02:0)+air*(.9-.12*Math.abs(i-3)); y=clamp(y,p[i+1].y-L*slope,p[i+1].y+L*slope); p[i].y=damp(p[i].y,y,i>=TAIL?14:9,dt); }
     // 턱이 바닥을 파고들지 않게: 주둥이와 턱 밑의 받침 높이를 보고 고개를 든다
     if(air<.3){ let need=-9; for(const [r,j] of [[3.3,.58],[2.3,.74],[1.2,.84]]){ t4.set(p[HEAD].x+Math.cos(ha)*r,0,p[HEAD].z-Math.sin(ha)*r); const g=wide(t4,r>3?.25:.6); for(const l of this.legs) if(l.n===CHEST&&!this.folds){ const q=Math.hypot(l.f.x-t4.x,l.f.z-t4.z); if(q<2.0) need=Math.max(need,Math.asin(clamp((gy(l.f)+(.52+l.fy*.6)*smooth((2.0-q)/.5)+j+.05-(CH[HEAD][1]+C.y))/(r+1.0),-.9,.6))); } if(g>-1.5) need=Math.max(need,Math.asin(clamp((g+j+.05-(CH[HEAD][1]+C.y))/(r+1.0),-.9,.75))); } this.chin=damp(this.chin??need,need,need>(this.chin??-9)?22:7,dt); lk.p=Math.max(lk.p,this.chin); }
     const hy=Math.sin(lk.p); p[NECK].y=C.y+hy*.35+.03; p[HEAD].y=C.y+hy*.85+.06*this.lift;
@@ -214,11 +224,11 @@ export class Gecko{
     for(const l of this.legs){
       const n=B[l.n],yaw=l.n===CHEST?this.h:this.nodeYaw(TAIL); this.home(l,t3);
       if(air>.02){ // 공중: 앞발은 앞으로 뻗고 뒷발은 뒤로 흘린다
-        const r=this.rest[l.n],fr=l.n===CHEST; t4.set((fr?l.W.x+1.3:l.W.x-1.9)-r.x,0,l.W.z*(fr?.85:.72)).applyAxisAngle(Y,yaw).add(t1.set(p[l.n].x,0,p[l.n].z)); t4.lerp(t3,1-air); l.f.lerp(t4,1-Math.exp(-16*dt)); l.fy=damp(l.fy,.55*air,12,dt); l.t=1; l.yaw=damp(l.yaw,yaw,14,dt); l.pitch=0; }
+        const r=this.rest[l.n],fr=l.n===CHEST; t4.set((fr?l.W.x+1.3:l.W.x-1.9)-r.x,0,l.W.z*(fr?.85:.72)).applyAxisAngle(Y,yaw).add(t1.set(p[l.n].x,0,p[l.n].z)); t4.lerp(t3,1-air); l.f.lerp(t4,1-Math.exp(-16*dt)); l.fy=damp(l.fy,.55*air,12,dt); l.t=1; l.yaw=damp(l.yaw,yaw,14,dt); l.pitch=0; l.curl=damp(l.curl||0,0,9,dt); }
       else { const cl=frac(this.clock+l.o),pair=this.legs.find(q=>q!==l&&q.n===l.n);
         if(l.t>=1&&(l===fix||moving&&(cl>=DF&&cl<.96||nb<2&&pair.t>=1&&(cl>DF*.5&&reach(l)>.965||!this.perch&&(l.cd=(l.cd||0)-dt)<0&&this.deep(l,l.f)>.35)||nb<3&&!this.perch&&l.cd<0&&this.deep(l,l.f)>.9))){ l.t=0; nb++; l.cd=.35; if(l!==fix) this.roll(l,.3); l.from.copy(l.f); l.y0=l.yaw; l.dur=l===fix?.34:clamp((cl>=DF?1-cl:1-DF)/fq,.14,.5); }
-        if(l.t<1){ l.t=Math.min(1,l.t+dt/l.dur); land(l,l.dur*(1-l.t),l.to); this.spot(l,l.to); const e=smooth(l.t),a=Math.sin(l.t*Math.PI); l.f.lerpVectors(l.from,l.to,e); l.f.addScaledVector(t1.set(Math.sin(yaw),0,Math.cos(yaw)),a*.22*l.s); l.yaw=l.y0+wrap(yaw+l.jy+clamp(this.turn*.2,-.3,.3)-l.y0)*e; l.fy=Math.sin(Math.pow(l.t,.85)*Math.PI)*(.42+.02*go); l.pitch=a*.26; l.peel=Math.sin(Math.min(1,l.t*1.25)*Math.PI)*.42; if(l.t>=1) this.onStep?.(l); }
-        else { const up=l===this.paw?1:0; l.fy=damp(l.fy,up*.62,up?6:14,dt); l.pitch=0; l.peel=damp(l.peel||0,up*.55,7,dt); }
+        if(l.t<1){ l.t=Math.min(1,l.t+dt/l.dur); land(l,l.dur*(1-l.t),l.to); this.spot(l,l.to); const lt0=clamp((l.t-.15)/.85,0,1),e=smooth(lt0),a=Math.sin(lt0*Math.PI); l.curl=.92*smooth(l.t/.2)*(1-smooth((l.t-.55)/.36)); l.f.lerpVectors(l.from,l.to,e); l.f.addScaledVector(t1.set(Math.sin(yaw),0,Math.cos(yaw)),a*.22*l.s); l.yaw=l.y0+wrap(yaw+l.jy+clamp(this.turn*.2,-.3,.3)-l.y0)*e; l.fy=Math.sin(Math.pow(lt0,.85)*Math.PI)*(.42+.02*go); l.pitch=a*.26; l.peel=Math.sin(Math.min(1,l.t*1.25)*Math.PI)*.30; if(l.t>=1) this.onStep?.(l); }
+        else { const up=l===this.paw?1:0; l.fy=damp(l.fy,up*.62,up?6:14,dt); l.pitch=0; l.peel=damp(l.peel||0,up*.55,7,dt); l.curl=damp(l.curl||0,up*(.55+.25*Math.sin(T0*1.3)),6,dt); }
         // 발바닥을 받침 기울기에 맞추고, 발가락 폭 안에서 가장 높은 곳에 얹는다
         const s=.55,at=(x,z)=>{ t4.set(l.f.x+x,0,l.f.z+z); return gy(t4); },c0=gy(l.f); let a=at(s,0),b=at(-s,0),c=at(0,s),d=at(0,-s); const ok=v=>v<c0-.8?c0:v; a=ok(a);b=ok(b);c=ok(c);d=ok(d); let G=Math.max(c0,(a+b)/2,(c+d)/2)+.02; if(G<-1.2&&c0<-1.2) G=-.35;
         l.gy=damp(l.gy??G,G,25,dt); (l.nm??=V(0,1,0)).lerp(t4.set(clamp((b-a)/(2*s),-.7,.7),1,clamp((d-c)/(2*s),-.7,.7)).normalize(),1-Math.exp(-18*dt)).normalize(); }
@@ -232,6 +242,7 @@ export class Gecko{
       const r2=t3.copy(l.d2).applyQuaternion(q1); q2.setFromUnitVectors(r2,t4.set(W.x-Ex,W.y-Ey,W.z-Ez).normalize()); bf.quaternion.multiplyQuaternions(q2,q1);
       bw.quaternion.setFromAxisAngle(Y,l.yaw); if(l.nm&&air<.02) bw.quaternion.premultiply(q3.setFromUnitVectors(Y,l.nm)); bw.quaternion.multiply(q2.setFromAxisAngle(X,(l.pitch||0)*l.s)); if(l.peel) bw.quaternion.multiply(q2.setFromAxisAngle(Z,l.peel*(l.n===CHEST?.8:-.7))); if(wf) bw.quaternion.premultiply(q3.setFromAxisAngle(Z,wf)); if(air>.02) bw.quaternion.multiply(q2.setFromAxisAngle(Z,air*(l.n===CHEST?.5:-.5)));
     }
+    this.uni.curl.value.set(...this.legs.map(l=>l.curl||0));
     // 5. 눈과 혀
     this.pupil=damp(this.pupil,this.pupilT,3,dt); this.eyes.forEach((e,i)=>{ e.u.pupil.value=this.pupil; const g=e.u.gaze.value; g.x=damp(g.x,clamp((lt.y-lk.y)*(i?-.2:.2),-.1,.1)+Math.sin(T0*.6+i)*.015,14,dt); g.y=damp(g.y,clamp((lt.p-lk.p)*.3,-.08,.08),14,dt); });
     this.drawTongue();

@@ -62,7 +62,9 @@ export class Brain{
     while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break;
       if(rest>0){ rest-=this.dt; if(rest<=0) burst=stalk?rnd(.6,1.1):rnd(2.5,6); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):speed<5&&d>4?rnd(.5,1.6):0,burst=rest?burst:rnd(2,4); }
       const back=Math.abs(e)>1.2,want=rest>0?0:(back?Math.min(speed*.4,1.5):Math.abs(e)>.5&&d<5?Math.min(speed,2.2):speed)*(pass?1:clamp(d/2.2,.45,1)); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.0,-1.3,1.3)*(rest>0?.1:clamp(.4+g.v*.28,0,1.15)),8,this.dt); t+=yield; }
-    if(!pass) yield* this.halt(); }
+    if(!pass){ yield* this.halt(); if(look&&!stalk&&['wander','roam','stroll'].includes(this.kind)&&Math.random()<.4) yield* this.sniff(); } }
+  // 걷다 멈추면 고개를 들고 두리번거리다 코끝을 한 번 핥는다(실물 영상의 버릇)
+  *sniff(){ const g=this.g; g.lookAt=null; g.lookK=6; g.lookT.y=rnd(-.5,.5); g.lookT.p=rnd(.15,.4); yield* this.wait(rnd(.3,.8)); g.mouthT=.3; this.fx.sound('lick'); g.tong.side=0; g.tong.up=true; const n=Math.random()<.3?2:1; for(let k=0;k<n;k++){ yield* this.ease(.12,t=>{ g.tong.e=t; g.tong.to.set(4.05,.12,0); }); yield* this.wait(.05); yield* this.ease(.15,t=>g.tong.e=1-t); } g.tong.e=0; g.tong.up=false; g.mouthT=0; yield* this.wait(rnd(.3,.9)); }
   *halt(){ const g=this.g; for(let i=0;i<8;i++){ g.v*=.6; g.turn*=.5; yield; } g.v=g.turn=0; }
   *face(w,tol=.4,max=4){ const g=this.g,l=V(); let t=0; g.lookAt=w; while(t<max){ const e=g.angleTo(g.toLocal(w,l)); if(Math.abs(e)<tol) break; g.turn=damp(g.turn,Math.sign(e)*Math.min(1.25,.45+Math.abs(e)),6,this.dt); g.v=damp(g.v,.75,6,this.dt); t+=yield; } yield* this.halt(); }
   *jump(id,a,b,dir){
