@@ -140,6 +140,8 @@ export const LINK=[
 export const toWorld=(p,a,b,o=V())=>o.copy(p.o).addScaledVector(p.u,a).addScaledVector(p.v,b);
 export const toPatch=(p,w)=>{ const d=V().subVectors(w,p.o); return [d.dot(p.u),d.dot(p.v),d.dot(p.n)]; };
 // 납작한 면에서 어떤 점 아래의 받침 높이(면 높이 기준). 꼬리와 발이 모서리에서 늘어지게 한다
-export function support(p,x,z,y=0){
+export const EXTRA={f:null}; // 손처럼 나중에 들어온 받침
+export function support(p,x,z,y=0){ if(EXTRA.f&&p.flat&&p.id!=='park'){ const h=EXTRA.f(x,p.id==='hand'?y:p.o.y,z); if(p.id==='hand') return h>-8?h:-9; if(h>-8) return Math.max(h,base(p,x,z,y)); } return base(p,x,z,y); }
+function base(p,x,z,y){
   if(p.id==='park') return parkH(x,z); if(p.id==='face') return sideH(y,z); if(p.id==='swing') return Math.hypot(x-SWING.x,z-SWING.z)<SWING.r-.1?0:-20; if(!p.flat) return 0; if(p.id==='rock'){ const h=rockH(x,z); if(h>-3) return h; } const on=(f,m=0)=>x>f[0]-m&&x<f[1]+m&&z>f[2]-m&&z<f[3]+m;
   if(p.foot&&on(p.foot)) return 0; if(p.id==='shelf') return on(PATCH.rock.foot)?ROCK.y-SHELF.y:-SHELF.y; if(p.id==='rock') return -ROCK.y; return 0; }

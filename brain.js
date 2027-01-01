@@ -1,7 +1,7 @@
 // 행동: 제너레이터 하나가 행동 하나. yield 할 때마다 한 프레임이 지나고 dt를 받는다
 import * as T from 'three';
 import {clamp,lerp,smooth,damp,wrap} from './gecko.js';
-import {PATCH,LINK,toWorld,toPatch,support,rockH,SOLID,DISH,FEED,SHELF,ROCK,SWING,PARK,W,D} from './world.js';
+import {PATCH,LINK,toWorld,toPatch,support,EXTRA,rockH,SOLID,DISH,FEED,SHELF,ROCK,SWING,PARK,W,D} from './world.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), rnd=(a,b)=>a+Math.random()*(b-a), pick=a=>a[Math.random()*a.length|0];
 
 export class Brain{
@@ -9,13 +9,14 @@ export class Brain{
     this.g=g; this.fx=fx; this.patch=PATCH.rock; this.job=null; this.kind=''; this.busy=false; this.calm=.5; this.bugs=[]; this.next=1;
     g.groundY=k=>{ const w=this._w.set(k.x,0,k.z),P=this.seg(k.x); g.fold(w,.05); g.frame.localToWorld(w); return support(P,w.x,w.z,w.y); }; this._w=V();
     g.clampFoot=f=>{ if(g.folds){ for(const q of g.folds) if(Math.abs(f.x-q.e)<.75) f.x=q.e+(f.x<q.e?-.75:.75); return; } const p=this.patch,w=g.frame.localToWorld(this._w.set(f.x,0,f.z)),b=p.foot||null; let [a,c]=toPatch(p,w);
+      if(EXTRA.f&&p.flat){ const ok=(x,z)=>{ toWorld(p,x,z,w); const h=EXTRA.f(w.x,w.y,w.z); return h>-8; }; let on=ok(a,c); if(!on&&(p.id==='hand'||support(p,w.x,w.z)<-1)){ let m=1e9,A=a,C=c; for(let r=.3;r<4&&m>1e8;r+=.3) for(let k=0;k<12;k++){ const t=k*.5236,x=a+Math.cos(t)*r,z=c+Math.sin(t)*r; if(ok(x,z)){ const d=Math.hypot(x-this.where[0],z-this.where[1]); if(d<m){ m=d; A=x; C=z; } } } on=m<1e8; a=A; c=C; } if(on||p.id==='hand'){ toWorld(p,a,c,w); g.frame.worldToLocal(w); f.x=w.x; f.z=w.z; return; } } // 손 위에서는 손가락 사이나 허공을 딛지 않는다
       if(p.id==='swing'){ const x=a-SWING.x,z=c-SWING.z,d=Math.hypot(x,z),R=SWING.r-.75; if(d>R){ a=SWING.x+x/d*R; c=SWING.z+z/d*R; } } else if(b){ a=clamp(a,b[0]+.4,b[1]-.4); c=clamp(c,b[2]+.4,b[3]-.4); } else if(p.id==='floor'){ a=clamp(a,-W+.6,W-.6); c=clamp(c,-D+.6,D-.5); } else { b||0; }
       toWorld(p,a,c,w); this.solve(w,1.0); g.frame.worldToLocal(w); f.x=w.x; f.z=w.z; };
     g.collide=(k,r)=>{ if(g.folds&&!g.perch) return false; if(!(this.patch.flat||this.patch.id==='back')||this.busy) return false; const w=g.frame.localToWorld(this._k.set(k.x,0,k.z)); if(!this.solve(w,r)) return false; g.frame.worldToLocal(w); k.x=w.x; k.z=w.z; return true; }; this._k=V();
     this.sit('rock',3.6,-.8,-.55);
   }
   // 물건 밖으로 밀어내기. w는 월드 좌표, r은 그 부위의 굵기. 밀었으면 true
-  solve(w,r){ const id=this.patch.id; let hit=false; const circ=(x,z,R)=>{ const dx=w.x-x,dz=w.z-z,d=Math.hypot(dx,dz); if(d<R+r){ const k=(R+r)/(d||1); w.x=x+dx*k; w.z=z+dz*k+(d?0:R+r); hit=true; } };
+  solve(w,r){ const id=this.patch.id; let hit=false; if(id==='hand'||EXTRA.f&&EXTRA.f(w.x,this.patch.o.y,w.z)>-8) return false; const circ=(x,z,R)=>{ const dx=w.x-x,dz=w.z-z,d=Math.hypot(dx,dz); if(d<R+r){ const k=(R+r)/(d||1); w.x=x+dx*k; w.z=z+dz*k+(d?0:R+r); hit=true; } };
     if(id==='back'){ if(w.x<SHELF.x1+.4+r&&w.y<SHELF.y+.15+r){ w.y=SHELF.y+.15+r; w.x+=.35; hit=true; } return hit; }
     if(id==='park'){ for(const s of PARK.solid) circ(s.x,s.z,s.r); for(const s of PARK.geckos) if(s.g!==this.g) circ(s.x,s.z,.9); const d=Math.hypot(w.x,w.z),R=PARK.r-r; if(d>R){ w.x*=R/d; w.z*=R/d; hit=true; } return hit; }
     if(id==='swing'){ circ(SWING.x,SWING.z,.8); return hit; }
@@ -28,23 +29,24 @@ export class Brain{
   // 모서리를 넘는 중인가. 바위 옆면은 좁아서 몸이 웬만큼 내려올 때까지 꺾지 않는다
   get mid(){ const g=this.g; return !!g.folds&&(!g.fback||!!this.segs?.includes('face')&&g.p[12].x<g.folds[g.folds.length-1].e+4.5); }
   run(kind,gen){ if(this.busy||(this.mid&&this.job)){ this.pend=[kind,gen]; return true; } this.pend=null; const g=this.g; g.v=g.turn=g.lunge=0; g.mouthT=0; g.tong.e=0; g.tong.up=false; g.smear(0); g.wag=0; g.pose=g.paw=null; this.free=false; if(g.folds&&!g.fback){ this.settle(); } g.perch=false; g.lookAt=null; g.lookK=5; g.lookT.r=0; this.crouchT=0; this.kind=kind; this.job=gen; return true; }
+  get at(){ const id=this.patch.id,g=this.g; if(['hand','park','face','lip'].includes(id)) return null; const f=V(Math.cos(g.h),0,-Math.sin(g.h)).transformDirection(g.frame.matrixWorld),[a,b]=this.where; return [id,+a.toFixed(2),+b.toFixed(2),+Math.atan2(-f.dot(this.patch.v),f.dot(this.patch.u)).toFixed(2)]; }
   get where(){ return toPatch(this.patch,this.g.frame.localToWorld(this._w.copy(this.g.p[12]).setY(0))); }
   update(dt){
     const g=this.g; if(this.pend&&!this.busy&&!(this.mid&&this.job)){ const [k,j]=this.pend; this.pend=null; this.job=null; this.run(k,j); } g.crouch=damp(g.crouch,this.crouchT||0,10,dt);
     if(!this.job){ this.next-=dt; if(this.next<=0) this.choose(); }
-    if(this.job){ this.dt=dt; const r=this.job.next(dt); if(r.done){ this.job=null; this.kind=''; g.v=g.turn=0; this.next=rnd(.3,1.4); } }
+    if(this.job){ this.dt=dt; const r=this.job.next(dt); if(r.done){ this.job=null; this.kind=''; g.v=g.turn=0; this.next=rnd(.8,3.2)*(this.calm>.5?1.6:1); } }
     // 면 밖으로 새지 않게 가슴 위치를 조금씩 되민다
     if(g.folds&&g.fback&&Math.min(...g.p.map(k=>k.x))>g.folds[g.folds.length-1].e+1) g.folds=null;
-    if(!this.busy&&!this.free&&!g.folds){ const [a,b]=this.where,q=this.patch.b,ca=clamp(a,q[0]-1.5,q[1]+1.5),cb=clamp(b,q[2]-.8,q[3]+.8); if(ca!==a||cb!==b){ const w=toWorld(this.patch,ca,cb); g.frame.worldToLocal(w); const dx=(w.x-g.p[12].x)*(1-Math.exp(-6*dt)),dz=(w.z-g.p[12].z)*(1-Math.exp(-6*dt)),k=Math.min(1,2.4*dt/(Math.hypot(dx,dz)||1)); g.p[12].x+=dx*k; g.p[12].z+=dz*k; } /* 휙 끌려가지 않게 걷는 속도 아래로만 */ }
+    if(!this.busy&&!this.free&&!g.folds){ const [a,b]=this.where,q=this.patch.b,ca=clamp(a,q[0]-1.5,q[1]+1.5),cb=clamp(b,q[2]-.8,q[3]+.8); if(ca!==a||cb!==b){ const w=toWorld(this.patch,ca,cb); g.frame.worldToLocal(w); const dx=(w.x-g.p[12].x)*(1-Math.exp(-6*dt)),dz=(w.z-g.p[12].z)*(1-Math.exp(-6*dt)),k=Math.min(1,(this.patch.id==='rock'?5:2.4)*dt/(Math.hypot(dx,dz)||1)); g.p[12].x+=dx*k; g.p[12].z+=dz*k; } /* 휙 끌려가지 않게 걷는 속도 아래로만 */ }
     g.wall=damp(g.wall||0,this.patch.flat||g.folds?0:1,2,dt); g.perk=damp(g.perk||0,this.perkT||0,3.2,dt); if(this.kind!=='perk'&&this.kind!=='perked') this.perkT=0; g.scan=this.kind==='wander'||this.kind==='roam'||this.kind==='stroll'?1:0;
     if(!this.busy&&!g.folds) this.avoid(dt);
     g.update(dt);
   }
   // 바닥에서는 은신처 다리와 급수통을 비켜 간다. 주둥이, 머리, 가슴 순으로 밀어낸다
-  avoid(dt){ const g=this.g,p=this._a??=V(),c=g.p[12]; const N=this.patch.n,m=this._m??=V(),e=this._e??=V(); for(const k of [0,1,2,3]){ k?(k===1?g.headPos(p):k===2?g.chest(p):g.frame.localToWorld(p.copy(g.p[9]).setY(.8))):g.mouthPos(p); m.set(0,0,0);
+  avoid(dt){ if(this.patch.id==='hand') return; const g=this.g,p=this._a??=V(),c=g.p[12]; const N=this.patch.n,m=this._m??=V(),e=this._e??=V(); for(const k of [0,1,2,3]){ k?(k===1?g.headPos(p):k===2?g.chest(p):g.frame.localToWorld(p.copy(g.p[9]).setY(.8))):g.mouthPos(p); m.set(0,0,0);
       if(this.patch.flat){ e.copy(p); if(this.solve(p,[.55,1.35,1.9,1.8][k])) m.subVectors(p,e).setY(0); p.copy(e); }
       if(this.patch.id!=='floor'&&this.patch.id!=='park') for(const s of SOLID){ e.subVectors(p,s.p); e.addScaledVector(N,-e.dot(N)*.6); const d=e.length(),R=s.r+(k===2?1.3:.7); if(d<R) m.addScaledVector(e,(R-d)/(d||1)); }
-      if(m.lengthSq()>1e-6){ m.addScaledVector(N,-m.dot(N)).clampLength(0,1.5); p.set(c.x,0,c.z); g.frame.localToWorld(p); p.addScaledVector(m,1-Math.exp(-14*dt)); g.frame.worldToLocal(p); c.x=p.x; c.z=p.z; } } }
+      if(m.lengthSq()>1e-6){ m.addScaledVector(N,-m.dot(N)).clampLength(0,this.patch.id==='park'?1.5:.5); p.set(c.x,0,c.z); g.frame.localToWorld(p); p.addScaledVector(m,1-Math.exp(-14*dt)); g.frame.worldToLocal(p); c.x=p.x; c.z=p.z; } } }
   // 펼친 x가 어느 면에 속하는지
   seg(x){ const g=this.g; if(!g.folds||!this.segs) return this.patch; let i=0; for(const f of g.folds) if(x>f.e) i++; return PATCH[this.segs[i]]; }
   // 넘던 중에 다른 일이 생기면 가까운 쪽 면을 기준으로 정리한다
@@ -60,10 +62,11 @@ export class Brain{
     for(let k=e;k>=0;k=P[k]) L.unshift(at(k%N,k/N|0)); const out=[]; let i=-1,p=A; while(i<L.length-1){ let j=L.length-1; while(j>i+1&&!see(p,L[j])) j--; p=L[j]; i=j; out.push(p); } return out; }
   *walk(w,o={}){ if(this.patch.id==='park'){ const L=this.detour(w),e=L.pop(); for(const p of L) yield* this.stride(V(p[0],1,p[1]),{...o,stop:1.3,max:7,pass:true}); if(e) w=V(e[0],w.y,e[1]); } yield* this.stride(w,o); }
   *stride(w,{speed=3.6,stop=.8,max=9,look=true,stalk=false,pass=false}={}){ // 대여섯 걸음씩 이어 걷고 가끔 멈춰 살핀다
-    const g=this.g,l=V(); let bd=1e9,bt=0; let t=0,burst=stalk?rnd(.7,1.4):rnd(2.5,6),rest=0; if(look) g.lookAt=w;
+    if(this.patch.id==='rock'){ const x=w.x-DISH.x,z=w.z-DISH.z; if(Math.hypot(x,z)<3.8){ const t=clamp(Math.atan2(z,x),.1,1.45); w=V(DISH.x+Math.cos(t)*3.9,w.y,DISH.z+Math.sin(t)*3.9); } } // 그릇 자리는 그릇 옆으로
+    const g=this.g,l=V(); let bd=1e9,bt=0; let t=0; const B0=()=>stalk?rnd(.7,1.5):speed>=4?rnd(2.4,5):rnd(1.1,2.9); let burst=B0(),rest=0; if(look) g.lookAt=w;
     while(t<max){ g.toLocal(w,l); const c=g.p[12],d=Math.hypot(l.x-c.x,l.z-c.z),e=g.angleTo(l); if(d<stop) break; if(d<bd-.3||rest>0||Math.abs(e)>.6){ bd=Math.min(bd,d); bt=0; } else if((bt+=this.dt)>(this.patch.id==='park'?4:1.2)&&!g.folds) break; // 막혀서 못 가면 그만둔다
      
-      if(rest>0){ rest-=this.dt; if(rest<=0) burst=stalk?rnd(.6,1.1):rnd(2.5,6); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.25,.7):speed<5&&d>4?rnd(.5,1.6):0,burst=rest?burst:rnd(2,4); }
+      if(rest>0){ rest-=this.dt; if(rest<=0) burst=B0(); } else { burst-=this.dt; if(burst<=0) rest=stalk?rnd(.3,.9):d>3?speed>=4?rnd(.25,.8):rnd(.7,2.6):0,burst=rest?burst:rnd(2,4); }
       const back=Math.abs(e)>1.2,want=rest>0?0:(back?Math.min(speed*.4,1.5):Math.abs(e)>.5&&d<5?Math.min(speed,2.2):speed)*(pass?1:clamp(d/2.2,.45,1)); g.v=damp(g.v,want,rest>0?12:5,this.dt); g.turn=damp(g.turn,clamp(e*2.0,-1.3,1.3)*(rest>0?.1:clamp(.4+g.v*.28,0,1.15)),8,this.dt); t+=yield; }
     if(!pass){ yield* this.halt(); if(look&&!stalk&&['wander','roam','stroll'].includes(this.kind)&&Math.random()<.4) yield* this.sniff(); } }
   // 걷다 멈추면 고개를 들고 두리번거리다 코끝을 한 번 핥는다(실물 영상의 버릇)
@@ -76,7 +79,7 @@ export class Brain{
     g.lookAt=P; this.crouchT=1; g.wag=.55; yield* this.wait(rnd(.45,.8)); g.wag=0;
     this.busy=true; g.lookAt=null; g.lookT.y=0; g.lookT.p=.15; g.v=g.turn=0; g.rebase(); const p0=g.frame.position.clone(),q0=g.frame.quaternion.clone(),dist=p0.distanceTo(P);
     if(!dir){ dir=P.clone().sub(p0); if(!to.flat) dir.set(dir.x*.35,Math.abs(dir.y)*.4+dist*.5,dir.z*.35); else if(id==='floor') dir.set(a>4.2?1:-1,0,rnd(-.05,.12)); else if(id==='swing') dir.set(Math.sign(dir.x||1),0,0); else if(id==='shelf') dir.set(a<-4?-1:Math.sign(dir.x||1),0,rnd(-.1,.1)); else dir.set(Math.sign(dir.x||1),0,dir.z/dist*.5); }
-    const q1=this.basis(to,dir),S=clamp(.24+dist*.018,.36,.8),arc=1.5+dist*.10; this.crouchT=0; g.lift=0; this.fx.sound('jump');
+    const q1=this.basis(to,dir),S=clamp(.30+dist*.020,.42,.9),arc=1.5+dist*.10; this.crouchT=0; g.lift=0; this.fx.sound('jump');
     const mid=id==='swing'?V(p0.x-2.5,P.y+9.5,(p0.z+P.z)/2):this.route(p0,P,arc); let t=0;
     while(t<1){ t=Math.min(1,t+(yield)/S); g.air=smooth(t*5)*(1-smooth((t-.86)/.14)*.6); const e=t; g.frame.position.set(0,0,0).addScaledVector(p0,(1-e)*(1-e)).addScaledVector(mid,2*e*(1-e)).addScaledVector(P,e*e); g.airT=t;
       // 몸은 날아가는 방향을 따라 기운다. 차고 오를 때 머리를 들고, 마지막에 디딜 면에 맞춘다
@@ -105,9 +108,9 @@ export class Brain{
   // 높은 자리는 한 번에 날지 않는다. 바닥 → 은신처 → 선반으로 올라가서, 뒷벽은 걸어 오르고 발판은 선반 오른쪽 끝에서 뛴다
   *hurry(id,a,b){ const at=this.patch.id; if(at===id) return; const p=this.path(id);
     // 갈 때마다 걸을지 뛸지 고른다. 그때그때 다르다
-    const hop={rock:['floor'],floor:['rock'],left:['floor','shelf'],back:['shelf']}[at]?.includes(id);
-    if(p.length===1&&!(hop&&Math.random()<.4)) return yield* this.cross(p[0],5.2);
-    if(p.length>1&&Math.random()<(p.length===2?.55:.45)){ for(const L of p) yield* this.cross(L,5.2); return; }
+    const hop={rock:['floor'],floor:['rock']}[at]?.includes(id);
+    if(p.length===1&&!(hop&&Math.random()<.22)) return yield* this.cross(p[0],4.9);
+    if(p.length>1&&Math.random()<(p.length===2?.8:.7)){ for(const L of p) yield* this.cross(L,4.9); return; }
     const up=id==='back'||id==='swing'||id==='shelf'; if(up&&(at==='floor'||at==='glass')){ if(at==='glass') yield* this.hurry('floor',2,6); yield* this.jump('rock',4,-1.4); return yield* this.hurry(id,a,b); }
     if(id==='swing'&&at!=='shelf') yield* this.hurry('shelf',5.5,-6); else if(id==='back'&&at==='rock'){ yield* this.jump('shelf',-3,-6); return yield* this.hurry(id,a,b); }
     if(id==='swing'){ this.free=true; yield* this.walk(toWorld(PATCH.shelf,6.6,-6),{speed:4.6,stop:1.1,max:7}); yield* this.jump('swing',-3,4.45,V(-1,0,0)); this.free=false; return; }
@@ -115,7 +118,7 @@ export class Brain{
     if(at==='swing'&&(id==='left'||id==='back')){ yield* this.jump('shelf',-6,-5.6); return yield* this.hurry(id,a,b); }
     yield* this.jump(id,a,b); }
   *travel(id,speed){ for(const L of this.path(id)) yield* this.cross(L,speed); }
-  *go(id,a,b){ if(this.patch.id!==id) yield* this.hurry(id,a,b); yield* this.walk(toWorld(PATCH[id],a,b),{speed:4.6,stop:1}); }
+  *go(id,a,b){ if(this.patch.id!==id) yield* this.hurry(id,a,b); yield* this.walk(toWorld(PATCH[id],a,b),{speed:3.8,stop:1}); }
   // ---------- 행동 ----------
   *lickEye(){ // 눈꺼풀이 없어서 혀로 눈을 닦는다
     const g=this.g,s=Math.random()<.5?1:-1; g.lookAt=null; g.lookT.y=rnd(-.2,.2); g.lookT.p=.12; yield* this.wait(.3); g.mouthT=.5; g.tong.side=s; const T0=g.tong.to;
@@ -123,8 +126,10 @@ export class Brain{
       yield* this.ease(.5,t=>{ const q=smooth(t); g.eyeAt(s,-.95+1.75*q,-.75+z*q+1.35*Math.sin(q*Math.PI*.72),T0); }); yield* this.ease(.2,t=>g.tong.e=1-smooth(t)); yield* this.wait(rnd(.1,.3)); } g.lookT.r=0;
     g.tong.e=0; g.mouthT=0; g.tong.side=0; this.fx.did('eyelick'); yield* this.wait(.5); }
   *lick(n,f,at){ const g=this.g; g.tong.side=0; for(let k=0;k<n;k++){ g.mouthT=.38; this.fx.sound('lick'); yield* this.ease(.11,t=>{ g.tong.e=t; if(at) g.bones[14].worldToLocal(g.tong.to.copy(at)).clampLength(3.4,5); else g.tong.to.set(4.45,-.98,Math.sin(k*2)*.12); }); f?.(k); yield* this.ease(.13,t=>g.tong.e=1-t); g.mouthT=.08; yield* this.wait(rnd(.10,.26)); if(k%6===5) yield* this.wait(rnd(.4,.9)); } g.tong.e=0; g.mouthT=0; }
-  *gaze(){ const g=this.g; g.lookK=rnd(3,9); for(let i=0;i<rnd(1,4);i++){ g.lookAt=null; g.lookT.y=rnd(-.95,.95); g.lookT.p=rnd(-.35,.5); g.lookT.r=Math.random()<.25?rnd(-.3,.3):0; yield* this.wait(rnd(.7,2.6)); } }
-  *wander(){ const q=this.patch.b; yield* this.walk(toWorld(this.patch,rnd(q[0],q[1]),rnd(q[2],q[3])),{speed:rnd(2.8,4.6)}); }
+  *gaze(){ const g=this.g; g.lookAt=null; let y=clamp(g.look.y,-.6,.6); for(let i=0;i<2+Math.random()*3;i++){ y=clamp(y+rnd(.14,.5)*(Math.random()<.5?1:-1),-.85,.85); g.lookK=rnd(11,17); g.lookT.y=y; g.lookT.p=rnd(-.15,.34); g.lookT.r=Math.random()<.2?rnd(-.18,.18):0; yield* this.wait(Math.random()<.3?rnd(.35,.7):rnd(1.4,4.2)); } }
+  // 가만히: 진짜 크레는 거의 내내 이렇게 있다. 숨과 목만 움직이고 아주 가끔 고개를 톡 돌린다
+  *still(){ const g=this.g,day=this.calm>.5,T=day?rnd(10,26):rnd(5,15); this.crouchT=.25; g.lookAt=null; let t=0; while(t<T){ const w=rnd(3,10); yield* this.wait(w); t+=w; if(Math.random()<.6){ g.lookK=rnd(11,17); g.lookT.y=clamp(g.lookT.y+rnd(-.35,.35),-.7,.7); g.lookT.p=rnd(-.08,.22); } } this.crouchT=0; }
+  *wander(){ const q=this.patch.b; yield* this.walk(toWorld(this.patch,rnd(q[0],q[1]),rnd(q[2],q[3])),{speed:rnd(1.9,3.2)}); }
   *stretch(){ const g=this.g; yield* this.ease(.7,t=>{ g.lift=.22*smooth(t); g.lookT.p=.5*t; }); yield* this.wait(.8); yield* this.ease(.7,t=>g.lift=.22*(1-smooth(t))); }
   // 모서리에 엎드려 턱을 내밀고 내려다본다. 앞발 하나나 둘은 모서리 앞면을 짚는다
   *peek(at){ const g=this.g; if(this.patch.id!=='shelf'){ g.lookAt=null; g.lookK=2.5; g.lookT.p=-.42; g.lookT.y=rnd(-.4,.4); yield* this.wait(rnd(3,7)); return; }
@@ -153,23 +158,25 @@ export class Brain{
   *tailwag(){ this.g.wag=.8; yield* this.wait(rnd(.8,1.6)); this.g.wag=0; }
   *hop(){ // 점프는 드물다: 가까운 납작한 자리로만, 겁먹었을 때나 밤에 아주 가끔
     const o={rock:['floor'],floor:['rock'],shelf:['rock'],back:['shelf'],left:['shelf'],glass:['floor'],swing:['shelf','rock']}[this.patch.id],id=pick(o),q=PATCH[id].b; yield* this.jump(id,rnd(q[0],q[1]),rnd(q[2],q[3])); }
-  *stroll(){ const c=this.g.chest(),q=this.patch.b,a=rnd(0,6.28),d=rnd(6,15); yield* this.walk(V(clamp(c.x+Math.cos(a)*d,q[0],q[1]),0,clamp(c.z+Math.sin(a)*d,q[2],q[3])),{speed:rnd(3,5)}); }
+  *stroll(){ const c=this.g.chest(),q=this.patch.b,a=rnd(0,6.28),d=rnd(6,15); yield* this.walk(V(clamp(c.x+Math.cos(a)*d,q[0],q[1]),0,clamp(c.z+Math.sin(a)*d,q[2],q[3])),{speed:rnd(2.6,4.2)}); }
   // 산책 인사: 0 꼬리 인사, 1 눈 닦기, 2 기지개, 3 코 인사(핥기)
   greet(k){ const me=this,g=this.g; return this.run('greet',[function*(){ g.lookK=6; g.lookT.p=.4; yield* me.ease(.35,t=>g.lift=.2*smooth(t)); g.wag=.9; yield* me.wait(1.3); g.wag=0; yield* me.ease(.35,t=>g.lift=.2*(1-smooth(t))); },()=>me.lickEye(),()=>me.stretch(),function*(){ g.lookT.p=.05; yield* me.lick(3); }][k]()); }
   *meet(o){ const me=this; yield* this.walk(o,{speed:5,stop:6.2,max:9}); yield* this.face(o,.2,2); yield* this.wait(.2); yield* this.lick(3); this.g.wag=.7; yield* this.wait(1); this.g.wag=0; }
-  *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.12) return yield* this.hurry('swing'); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; if(near.includes('glass')) near.push('glass'); yield* this.travel(pick(near),rnd(3,4.4)); yield* this.gaze(); }
+  *roam(){ if(this.patch.id==='swing') return yield* this.jump('shelf',-6,-5.6); if(this.patch.id==='shelf'&&Math.random()<.12) return yield* this.hurry('swing'); const near=[...new Set(LINK.filter(l=>l.a===this.patch.id).map(l=>l.b))]; if(near.includes('glass')) near.push('glass'); yield* this.travel(pick(near),rnd(2.3,3.3)); yield* this.gaze(); }
   *rest(){ const g=this.g,day=this.calm>.5; g.lookAt=null; g.lookK=1.6; g.lookT.y=rnd(-.35,.35); g.lookT.p=rnd(-.12,.12); g.lookT.r=0; this.crouchT=.35; yield* this.wait(day?rnd(3,8):rnd(2,5)); this.crouchT=0; } // 배를 깔고 가만히
   *shuffle(){ const g=this.g,c=g.chest(),q=this.patch.b,[a,b]=this.where; yield* this.walk(toWorld(this.patch,clamp(a+rnd(-3,3),q[0],q[1]),clamp(b+rnd(-2,2),q[2],q[3])),{speed:rnd(2.2,3.2),stop:.7,max:5}); }
   *flee(){ const q=this.patch.b,g=this.g,[a]=this.where; yield* this.walk(toWorld(this.patch,a>(q[0]+q[1])/2?q[0]:q[1],rnd(q[2],q[3])),{speed:6.5,max:3,look:false}); }
   // 낮에는 쉬엄쉬엄, 밤에는 더 부지런히 돌아다닌다
-  choose(){ if(this.patch.id==='park'){ const o=[['gaze',1.4],['lickEye',.7],['stroll',2.6],['tailwag',.4],['stretch',.3],['rest',.4],['perked',1],['pawup',.7],['creep',.6],['taste',.8],['lounge',.6]]; let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); return; }
-    const n=1-this.calm,night=n>.5,fl=this.patch.flat?1:0,o=night?[['perked',1.1],['pawup',.9],['creep',.9*fl],['taste',.8*fl],['lounge',.7],['rest',.5],['gaze',1.3],['lickEye',1],['shuffle',2],['wander',2.8],['peek',this.patch.id==='shelf'?4:this.patch.flat&&this.patch.id!=='floor'?1:0],['stretch',.4],['tailwag',.5],['roam',3],['hop',.06]]
-      :[['curl',.6*fl],['lounge',1.2],['perked',.8],['pawup',.6],['taste',.6*fl],['rest',.7],['gaze',1.2],['lickEye',1],['shuffle',2],['wander',2.2],['peek',this.patch.id==='shelf'?4:this.patch.flat&&this.patch.id!=='floor'?1:0],['stretch',.4],['roam',1.7]];
+  choose(){ if(this.patch.id==='hand'){ const o=[['still',3],['gaze',1.6],['sniff',.7],['lickEye',.5],['shuffle',1.1]]; let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); return; }
+    if(this.patch.id==='park'){ const o=[['gaze',1.4],['lickEye',.7],['stroll',2.6],['tailwag',.4],['stretch',.3],['rest',.4],['perked',1],['pawup',.7],['creep',.6],['taste',.8],['lounge',.6]]; let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); return; }
+    const n=1-this.calm,night=n>.5,fl=this.patch.flat?1:0,pk=this.patch.id==='shelf'?2.4:this.patch.flat&&this.patch.id!=='floor'?.6:0,o=night?[['still',3.2],['gaze',1.8],['rest',.8],['perked',.5],['pawup',.5],['creep',.8*fl],['taste',.5*fl],['lounge',.9],['lickEye',.7],['shuffle',1],['wander',1.7],['peek',pk],['stretch',.25],['tailwag',.15],['roam',1.6],['hop',.02]]
+      :[['still',6],['curl',.9*fl],['lounge',1.6],['gaze',1.4],['rest',1.2],['perked',.25],['pawup',.2],['taste',.25*fl],['lickEye',.6],['shuffle',.7],['wander',.7],['peek',pk*.7],['stretch',.25],['roam',.45]];
     if(this.bugs.length&&this.fx.hungry()) return this.hunt(); let s=o.reduce((a,b)=>a+b[1],0)*Math.random(); for(const [k,w] of o) if((s-=w)<=0) return this.run(k,this[k]()); }
   // 부르면 온다
-  come(id,a,b){ if(id==='lip'){ id='shelf'; b=-4; } else if(id==='face'){ id='floor'; a=-6; b=5; } /* 선반 앞면과 바위 옆은 머무는 자리가 아니다 */ const q=PATCH[id].b,me=this; return this.run('come',(function*(){ if(id==='shelf'&&b>-4.6){ if(me.patch.id!=='shelf') yield* me.go(id,clamp(a,q[0],q[1]),-6); return yield* me.peek(clamp(a,q[0],q[1])); } yield* me.go(id,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); yield* me.wait(.4); yield* me.gaze(); })()); }
+  come(id,a,b){ if(id==='lip'){ id='shelf'; b=-4; } else if(id==='face'){ id='floor'; a=-6; b=5; } /* 선반 앞면과 바위 옆은 머무는 자리가 아니다 */ const q=PATCH[id].b,me=this; return this.run('come',(function*(){ const g=me.g; if(g.still>1.5&&!g.folds){ g.lookK=14; g.lookAt=toWorld(PATCH[id],a,b); yield* me.wait(rnd(.35,1)); g.lookAt=null; } if(id==='shelf'&&b>-4.6){ if(me.patch.id!=='shelf') yield* me.go(id,clamp(a,q[0],q[1]),-6); return yield* me.peek(clamp(a,q[0],q[1])); } yield* me.go(id,clamp(a,q[0],q[1]),clamp(b,q[2],q[3])); yield* me.wait(.4); yield* me.gaze(); })()); }
   // 들어올 때마다 다른 곳에서 다른 자세로 시작한다. 잠깐 미리 살게 해서 이미 돌아다니던 모습으로 보인다
-  wake(){ const id=pick(['rock','rock','shelf','shelf','floor','back','left','glass','glass']),q=PATCH[id].b,up=Math.PI/2,ang=PATCH[id].flat?(id==='floor'?(Math.random()<.5?0:Math.PI):rnd(-Math.PI,Math.PI)):up+rnd(-.6,.6); let a=rnd(q[0],q[1]); if(id==='floor') a=ang?rnd(q[0]+3,5):rnd(4,q[1]-2); this.sit(id,a,rnd(q[2],q[3]),ang); this.next=.1; if(id==='shelf') this.run('peek',this.peek()); const n=rnd(250,900)|0; for(let i=0;i<n;i++) this.update(1/30); if(!this.busy&&(this.kind==='rest'||!this.job)){ this.job=null; this.next=rnd(.3,1.2); this.run('wander',this.wander()); } }
+  wake(at){ if(at&&PATCH[at[0]]&&['rock','shelf','floor','back','left','glass','swing'].includes(at[0])&&at.slice(1).every(Number.isFinite)){ const q=PATCH[at[0]].b; this.sit(at[0],clamp(at[1],q[0],q[1]),clamp(at[2],q[2],q[3]),at[3]); for(let i=0;i<40;i++) this.g.update(1/30); this.run('still',this.still()); return; }
+    const id=pick(['rock','rock','shelf','shelf','floor','back','left','glass','glass']),q=PATCH[id].b,up=Math.PI/2,ang=PATCH[id].flat?(id==='floor'?(Math.random()<.5?0:Math.PI):rnd(-Math.PI,Math.PI)):up+rnd(-.6,.6); let a=rnd(q[0],q[1]); if(id==='floor') a=ang?rnd(q[0]+3,5):rnd(4,q[1]-2); this.sit(id,a,rnd(q[2],q[3]),ang); this.next=.1; if(id==='shelf') this.run('peek',this.peek()); const n=rnd(250,900)|0; for(let i=0;i<n;i++) this.update(1/30); if(!this.busy&&(this.kind==='rest'||!this.job)){ this.job=null; this.next=rnd(.3,1.2); this.run('wander',this.wander()); } }
   // 입가에 묻은 밥을 혀로 닦아 먹는다
   *wipe(){ const g=this.g; g.tong.side=0; g.tong.up=true; for(let k=0;k<3;k++){ g.mouthT=.34; this.fx.sound('lick'); const z=[.3,-.3,0][k]; yield* this.ease(.16,t=>{ g.tong.e=smooth(t); g.tong.to.set(3.62,.02+.2*t,z); }); yield* this.ease(.2,t=>{ g.tong.to.set(3.62-.12*t,.22,z*(1-t*1.6)); g.smear(g.sm*.82); }); yield* this.ease(.12,t=>g.tong.e=1-t); yield* this.wait(.18); } g.smear(0); g.tong.up=false; g.tong.e=0; g.mouthT=0; }
   // 숟가락: 보이면 눈이 커지고 달려들어 덥석 문 다음 핥는다. sp.p는 손님이 끌어서 옮길 수 있다
@@ -183,12 +190,12 @@ export class Brain{
   // 먹이로 돌진. 주둥이가 닿을 때까지 방향을 고치며 달린다
   *rush(w,speed,reach,max=3){ const g=this.g,l=V(),m=V(); let t=0; while(t<max){ const d=g.mouthPos(m).distanceTo(w); if(d<reach) break; const e=g.angleTo(g.toLocal(w,l)); const over=Math.abs(e)>1.5; g.turn=damp(g.turn,clamp(e*4.5,-3.4,3.4),14,this.dt); g.v=damp(g.v,(over?1.6:speed)*clamp(d/2.6,.22,1),over?14:9,this.dt); if(d<2&&d>=this._pd&&t>.8&&Math.abs(e)<.15) break; this._pd=d; t+=yield; } g.v*=.3; yield* this.halt(); }
   drink(){ const me=this; return this.run('drink',(function*(){ yield* me.shuffle(); me.g.lookAt=null; me.g.lookT.p=-.22; yield* me.wait(.3); yield* me.lick(9); me.fx.drank(); yield* me.lickEye(); })()); }
-  pet(){ const me=this,g=this.g; return this.run('pet',(function*(){ const shy=me.fx.shy(); if(Math.random()<shy){ g.lookT.y=0; me.crouchT=1; yield* me.wait(.35); me.fx.petted(false); if(me.patch.flat&&Math.random()<.25) yield* me.hop(); else yield* me.flee(); return; }
+  pet(){ const me=this,g=this.g; return this.run('pet',(function*(){ const shy=me.fx.shy(); if(Math.random()<shy){ g.lookT.y=0; me.crouchT=1; yield* me.wait(.35); me.fx.petted(false); if(me.patch.id==='hand'){ yield* me.wait(1.2); me.crouchT=0; yield* me.gaze(); } else if(me.patch.flat&&Math.random()<.12) yield* me.hop(); else yield* me.flee(); return; }
       me.fx.petted(true); g.lookK=2.4; g.lookT.p=.42; g.lookT.y=rnd(-.25,.25); g.lift=0; yield* me.ease(.6,t=>g.lift=.16*smooth(t)); g.wag=.25; yield* me.wait(1.7); g.wag=0; yield* me.ease(.6,t=>g.lift=.16*(1-smooth(t))); })()); }
   hunt(){ const me=this,g=this.g; return this.run('hunt',(function*(){ // 귀뚜라미를 보면 바로 달려든다
       let b=me.bugs[0]; if(!b) return; const near=()=>me.bugs.reduce((a,c)=>c.p.distanceTo(g.chest())<a.p.distanceTo(g.chest())?c:a); g.pupilT=.95; g.lookK=14;
       let w=0; while(me.bugs[0]?.p.y>.5&&w<2.5){ g.lookAt=me.bugs[0].p; w+=yield; } if(!me.bugs.length) return; b=near(); g.lookAt=b.p; yield* me.wait(.3);
-      { const L=me.path('floor'); if(me.patch.id!=='floor'&&L.length===1&&Math.random()<.5) yield* me.cross(L[0],5.2); } // 귀뚜라미를 보고 걸어 내려갈 때도 있다
+      { const L=me.path('floor'); if(me.patch.id!=='floor'&&L.length===1&&Math.random()<.5) yield* me.cross(L[0],4.6); } // 귀뚜라미를 보고 걸어 내려갈 때도 있다
       if(me.patch.id!=='floor'){ const q=PATCH.floor.b,right=b.p.x>6; yield* me.jump('floor',right?Math.max(3.2,b.p.x-8):clamp(b.p.x+8,1,5.4),clamp(b.p.z+(b.p.x>0&&!right?(b.p.z>6?-2:2):0),q[2]+.4,q[3]),V(right?1:-1,0,0)); }
       for(let tries=0;tries<8&&me.bugs.length;tries++){ b=near(); g.lookAt=b.p; g.lookK=16; const d0=g.mouthPos().distanceTo(b.p);
         if(d0>3.4) yield* me.rush(b.p,8.5,3,3); if(!me.bugs.includes(b)) continue; yield* me.face(b.p,.22,1.4); me.crouchT=.9; g.wag=1; yield* me.wait(rnd(.18,.4)); g.wag=0; me.crouchT=0; // 꼬리를 떨며 웅크렸다가 덮친다

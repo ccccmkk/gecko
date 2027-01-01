@@ -43,3 +43,6 @@ form{display:grid}input{font-size:18px;padding:12px;margin-bottom:18px;width:100
 #racks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;max-height:31vh;overflow-y:auto;padding:4px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 #racks button{min-height:96px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;padding:6px 2px;line-height:1.25}#racks i{width:52px;height:52px;display:grid;place-items:center}#racks i:empty:not(.sw){display:none}#racks i canvas{width:52px;height:52px;image-rendering:auto}#racks .sw{width:40px;height:40px;margin-bottom:4px}#racks small{font-size:13px;color:var(--gold)}
 #buy{min-height:50px}#buy:disabled{opacity:.6}#book a{display:grid;place-items:center;min-height:46px;margin-bottom:16px;text-decoration:none}#top .gold{color:var(--ink)}#book .gold{width:100%}
+#care{grid-template-columns:repeat(5,1fr);gap:9px}#care button{font-size:12px;padding-inline:0;white-space:nowrap}#care i canvas{width:32px;height:32px}
+#held,body.held #care,body.held #b-wear,body.held #b-out{display:none}body.held:not(.walk) #held{display:grid;grid-template-columns:repeat(3,1fr)}
+#dim{position:fixed;inset:0;background:#0d0822;opacity:0;pointer-events:none;transition:opacity .4s;z-index:5}#dim.on{opacity:1}

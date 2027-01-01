@@ -45,3 +45,8 @@ three.js r180 (MIT), 글꼴 Galmuri11 (SIL OFL 1.1)
 - 서 있는 자세: X @RlbHh8 (1515301867001376769), @leopacresgecko (1791808553969410284)
 
 영상 자체는 쓰지 않았고 움직임만 참고했다.
+
+### 핸들링
+- 손 모델: `@webxr-input-profiles/assets`의 generic-hand (MIT, Amazon). `tools/hand_bake.py`로 손바닥 편 자세, 손금과 피부 텍스처, 높이 격자를 굽는다 (`hand.bin/json/webp`). 라이선스는 `hand-LICENSE.txt`
+- `hand.js` 손과 소매, `handle.js` 손이 들어와 태우고 꺼내고 내려주는 순서
+- 자세가 끊기면 `gecko.js`의 "관성 잇기"가 0.3초에 걸쳐 이어 준다
